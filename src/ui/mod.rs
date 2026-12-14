@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! The window's screens.
+
+pub mod call;
+pub mod chat;
+pub mod chats;
+pub mod emoji;
+pub mod friends;
+pub mod guilds;
+pub mod home;
+pub mod images;
+pub mod inbox;
+pub mod lock;
+pub mod login;
+pub mod markdown;
+pub mod members;
+pub mod message;
+pub mod msglist;
+pub mod notif;
+pub mod pins;
+pub mod profile;
+pub mod search;
+pub mod settings;
+pub mod threads;
+pub mod util;
+pub mod viewer;
+pub mod widgets;
+pub mod window;
+pub mod you;

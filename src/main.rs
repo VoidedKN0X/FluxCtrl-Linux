@@ -1,0 +1,285 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! FluxCtrl for Linux phones: a native client for Fluxer, the free and open chat platform
+//! (GTK4/libadwaita, Fluxer's HTTP API and Gateway). Written from Fluxer's public API documentation;
+//! it contains no code from Fluxer.
+//!
+//!   fluxctrl                  the window
+//!   fluxctrl --background     no window: stays connected for notifications (or listens for push)
+//!   fluxctrl --channel ID     the window at a channel (a tapped notification)
+//!   fluxctrl --tab NAME       the window at a tab: chats, communities or inbox
+//!   fluxctrl --invite LINK    the window, joining a community from an invite link
+
+mod api;
+mod app;
+mod data;
+mod events;
+mod i18n;
+mod notify;
+mod ntfyctrl;
+mod rt;
+mod session;
+mod store;
+mod theme;
+mod ui;
+
+use std::cell::RefCell;
+
+use adw::prelude::*;
+use gtk::{gio, glib};
+
+use ui::window::{Pending, Window};
+
+pub fn test_mode() -> bool {
+    std::env::var("FLUXCTRL_TEST").is_ok_and(|v| v == "1")
+}
+
+/// The app id (and the keyring items' "application"); test runs (FLUXCTRL_TEST=1) have their own.
+pub fn app_id() -> &'static str {
+    if test_mode() { "com.vknxworks.FluxCtrl.Test" } else { "com.vknxworks.FluxCtrl" }
+}
+
+pub fn app_icon() -> &'static str {
+    "com.vknxworks.FluxCtrl"
+}
+
+const HELP: &str = "Usage: fluxctrl [--background | --channel ID | --tab NAME | --invite LINK]
+
+  --background     no window: stay connected for notifications (or listen for push)
+  --channel ID     open the window at a channel
+  --tab NAME       open the window at a tab: chats, communities or inbox
+  --invite LINK    open the window and join a community from an invite link
+";
+
+thread_local! {
+    static HOLD: RefCell<Option<gio::ApplicationHoldGuard>> = const { RefCell::new(None) };
+}
+
+/// FluxCtrl keeps running with the window closed: for its notifications (staying connected, or its
+/// own push listener while NtfyCtrl doesn't hold the topic).
+fn keep_running() -> bool {
+    let s = data::settings::load();
+    data::account::load().is_some() && s.notifications && (s.background || (s.push && !ntfyctrl::in_use()))
+}
+
+/// The login autostart entry that starts FluxCtrl in the background (no window).
+fn set_autostart(on: bool) {
+    if test_mode() {
+        return;
+    }
+    let dir = glib::user_config_dir().join("autostart");
+    let file = dir.join("com.vknxworks.FluxCtrl.Background.desktop");
+    if !on {
+        let _ = std::fs::remove_file(file);
+        return;
+    }
+    let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "fluxctrl".into());
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(file, format!("[Desktop Entry]\nType=Application\nName=FluxCtrl (background)\nComment=Receives FluxCtrl notifications\nExec={exe} --background\nIcon=com.vknxworks.FluxCtrl\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n"));
+}
+
+/// Settings or sign-in changed what runs in the background.
+pub fn background_changed() {
+    let keep = keep_running();
+    set_autostart(keep);
+    let Some(app) = app::get() else { return };
+    HOLD.with(|h| {
+        let mut h = h.borrow_mut();
+        if keep && h.is_none() {
+            *h = Some(app.hold());
+        } else if !keep {
+            h.take();
+        }
+    });
+}
+
+/// The window closed: stay (background) or go.
+pub fn window_closed() {
+    let s = data::settings::load();
+    if keep_running() && !s.background {
+        // Push mode: only the ntfy listener stays; the Gateway rests.
+        session::stop(false);
+    }
+    if let Some(sess) = session::current() {
+        sess.background.set(true);
+    }
+}
+
+/// Starts the session from the saved account (the token comes from the keyring).
+fn ensure_session(background: bool) {
+    if session::current().is_some() {
+        return;
+    }
+    let Some(acc) = data::account::load() else { return };
+    rt::spawn_local(async move {
+        let a2 = acc.clone();
+        let token = rt::thread(move || data::account::token(&a2)).await;
+        if session::current().is_some() {
+            return;
+        }
+        if let Some(tok) = token {
+            session::start(acc, tok, background);
+        }
+        if let Some(w) = Window::current() {
+            w.show_main();
+        }
+    });
+}
+
+/// Marks a channel read from a notification, with or without a running session.
+fn mark_read_remote(api: api::Api, id: String) {
+    rt::rt().spawn(async move {
+        if let Ok(v) = api.get_value(&format!("/channels/{id}")).await {
+            if let Some(last) = v["last_message_id"].as_str() {
+                let _ = api.post("/read-states/ack", &serde_json::json!({"read_states": [{"channel_id": id, "message_id": last}]})).await;
+            }
+        }
+    });
+}
+
+fn install_actions(app: &adw::Application) {
+    let ty = Some(glib::VariantTy::STRING);
+    let add = |name: &str, f: Box<dyn Fn(String)>| {
+        let a = gio::SimpleAction::new(name, ty);
+        a.connect_activate(move |_, p| {
+            if let Some(s) = p.and_then(|v| v.str().map(str::to_owned)) {
+                f(s);
+            }
+        });
+        app.add_action(&a);
+    };
+    let a2 = app.clone();
+    add("open-channel", Box::new(move |id| activate(&a2, Some(Pending::Channel(id)))));
+    let a2 = app.clone();
+    add("reply", Box::new(move |id| activate(&a2, Some(Pending::Reply(id)))));
+    let a2 = app.clone();
+    add("answer-call", Box::new(move |id| activate(&a2, Some(Pending::Answer(id)))));
+    add("decline-call", Box::new(|id| ui::call::decline(&id)));
+    add("mark-read", Box::new(|id| {
+        notify::withdraw_channel(&id);
+        if let Some(s) = session::current() {
+            if store::with(|x| x.channels.contains_key(&id)) {
+                s.ack(&id);
+            } else {
+                mark_read_remote(s.api.clone(), id);
+            }
+            return;
+        }
+        // Push mode without a session: a one-off request with the saved token.
+        let Some(acc) = data::account::load() else { return };
+        rt::spawn_local(async move {
+            let a2 = acc.clone();
+            let Some(tok) = rt::thread(move || data::account::token(&a2)).await else { return };
+            mark_read_remote(api::Api::new(acc.instance.clone(), Some(tok)), id);
+        });
+    }));
+    let quit = gio::SimpleAction::new("quit", None);
+    quit.connect_activate(|_, _| {
+        if let Some(a) = app::get() {
+            ui::call::leave();
+            a.quit();
+        }
+    });
+    app.add_action(&quit);
+    app.set_accels_for_action("app.quit", &["<Ctrl>q"]);
+}
+
+fn main() -> glib::ExitCode {
+    let args: Vec<String> = std::env::args().collect();
+    match args.get(1).map(String::as_str) {
+        Some("--help") | Some("-h") => {
+            print!("{HELP}");
+            return glib::ExitCode::SUCCESS;
+        }
+        Some("--version") => {
+            println!("fluxctrl {}", env!("CARGO_PKG_VERSION"));
+            return glib::ExitCode::SUCCESS;
+        }
+        // Test runs only: removes the test instance's keyring items (app lock, session, push keys).
+        Some("--test-forget-keys") if test_mode() => {
+            rt::rt().block_on(data::lock::forget_test_items());
+            if let Some(a) = data::account::load() {
+                data::account::forget(&a);
+            }
+            return glib::ExitCode::SUCCESS;
+        }
+        _ => {}
+    }
+    let _ = rt::rt();
+    gio::resources_register_include!("fluxctrl.gresource").expect("bundled resources");
+    glib::set_application_name("FluxCtrl");
+    let app = adw::Application::builder().application_id(app_id()).flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE).build();
+    app.connect_startup(|app| {
+        app::set(app);
+        if let Some(display) = gtk::gdk::Display::default() {
+            gtk::IconTheme::for_display(&display).add_resource_path("/com/vknxworks/FluxCtrl/icons");
+        }
+        let s = data::settings::load();
+        let theme = std::env::var("FLUXCTRL_THEME").unwrap_or(s.theme.clone());
+        theme::init("/com/vknxworks/FluxCtrl", &theme, s.wallpaper_colour, s.reduce_transparency);
+        install_actions(app);
+        ui::images::tidy();
+        background_changed();
+    });
+    // NtfyCtrl wakes FluxCtrl with each push on its topic.
+    ntfyctrl::install_action(&app, |trigger, work| {
+        if let ntfyctrl::Trigger::Push { raw, .. } = trigger {
+            notify::pushed(&raw);
+        }
+        work.finish();
+    });
+    app.connect_command_line(|app, cl| {
+        let args: Vec<String> = cl.arguments().iter().skip(1).map(|a| a.to_string_lossy().to_string()).collect();
+        let arg = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned();
+        if args.iter().any(|a| a == "--background") {
+            if Window::current().is_none() {
+                ensure_session(true);
+                // Push mode: the session only registers the push device; then only the listener runs.
+                let s = data::settings::load();
+                if s.push && !s.background {
+                    glib::timeout_add_seconds_local_once(20, || {
+                        if Window::current().is_none() {
+                            session::stop(false);
+                        }
+                    });
+                }
+                background_changed();
+            }
+            return glib::ExitCode::SUCCESS;
+        }
+        let pending = if let Some(id) = arg("--channel") {
+            Some(Pending::Channel(id))
+        } else if let Some(tab) = arg("--tab").filter(|t| ["chats", "communities", "inbox"].contains(&t.as_str())) {
+            Some(Pending::Tab(tab))
+        } else {
+            arg("--invite").map(Pending::Invite)
+        };
+        activate(app, pending);
+        glib::ExitCode::SUCCESS
+    });
+    let code = app.run_with_args(&args);
+    ui::call::leave();
+    code
+}
+
+pub fn activate(app: &adw::Application, pending: Option<Pending>) {
+    ensure_session(false);
+    if let Some(s) = session::current() {
+        s.foreground();
+    }
+    let w = match Window::current() {
+        Some(w) => w,
+        None => {
+            let w = Window::new(app);
+            if let Some(p) = pending {
+                w.queue(p);
+            }
+            w.start();
+            w.present();
+            return;
+        }
+    };
+    w.present();
+    if let Some(p) = pending {
+        w.open(p);
+    }
+}

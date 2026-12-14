@@ -1,0 +1,1509 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! A channel: its messages (older ones load as you scroll up), who's typing, and the composer with
+//! replies, edits, files, emoji and autocomplete for @people, #channels and :emoji:. Every message
+//! has its menu on a long press (reply, react, edit, delete, pin, copy, thread, mark unread).
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use adw::prelude::*;
+use gtk::{gio, glib};
+use serde_json::{Value, json};
+
+use crate::api::types::{Channel, Emoji, Message, kind, mtype};
+use crate::events::{self, Event, Kind};
+use crate::i18n::{f, plural, t};
+use crate::session;
+use crate::store::{self, perm};
+use crate::ui::message::{self, Host};
+use crate::ui::widgets::*;
+use crate::ui::window::Window;
+
+const PAGE: usize = 50;
+
+pub struct Chat {
+    win: Window,
+    pub channel_id: String,
+    guild_id: Option<String>,
+    list: gtk::Box,
+    scroll: gtk::ScrolledWindow,
+    msgs: RefCell<Vec<Message>>,
+    /// Messages sent but not confirmed yet (nonce → message).
+    pending: RefCell<Vec<(String, Message)>>,
+    rows: RefCell<HashMap<String, gtk::Widget>>,
+    loading: Cell<bool>,
+    at_start: Cell<bool>,
+    /// Newer messages exist beyond what's shown (after jumping to an old one).
+    gap_after: Cell<bool>,
+    first_unread: RefCell<Option<String>>,
+    typing_label: gtk::Label,
+    composer: RefCell<Option<Rc<Composer>>>,
+    jump: gtk::Button,
+}
+
+struct Composer {
+    view: gtk::TextView,
+    send: gtk::Button,
+    reply: RefCell<Option<Message>>,
+    reply_ping: Cell<bool>,
+    editing: RefCell<Option<Message>>,
+    files: RefCell<Vec<(String, String, Vec<u8>)>>,
+    bar: gtk::Box,
+    bar_label: gtk::Label,
+    ping: gtk::ToggleButton,
+    files_box: gtk::Box,
+    suggest: gtk::Box,
+    last_typing: Cell<i64>,
+}
+
+#[derive(Clone)]
+struct ChatHost(Rc<Chat>);
+
+thread_local! {
+    static OPEN: RefCell<Vec<std::rc::Weak<Chat>>> = const { RefCell::new(vec![]) };
+}
+
+impl Host for ChatHost {
+    fn guild(&self) -> Option<String> {
+        self.0.guild_id.clone()
+    }
+    fn open_link(&self, uri: &str, _msg: &Message) {
+        let c = &self.0;
+        if let Some(id) = uri.strip_prefix("user:") {
+            crate::ui::profile::show(&c.win, id, c.guild_id.as_deref());
+        } else if let Some(id) = uri.strip_prefix("channel:") {
+            open(&c.win, id, false);
+        } else if uri.starts_with("role:") {
+        } else if let Some(code) = invite_in(uri) {
+            crate::ui::guilds::invite(&c.win, &code);
+        } else if uri.starts_with("https://") || uri.starts_with("http://") {
+            open_uri(c.win.widget(), uri);
+        }
+    }
+    fn jump_to(&self, message_id: &str) {
+        self.0.clone().jump_to(message_id);
+    }
+    fn react(&self, msg: &Message, emoji: &Emoji, add: bool) {
+        react(&self.0.win, &msg.channel_id, &msg.id, emoji, add);
+    }
+    fn menu(&self, anchor: &gtk::Widget, msg: &Message) {
+        self.0.clone().message_menu(anchor, msg);
+    }
+    fn pick_reaction(&self, anchor: &gtk::Widget, msg: &Message) {
+        let (w, m) = (self.0.win.clone(), msg.clone());
+        crate::ui::emoji::pick(&self.0.win, anchor, self.0.guild_id.as_deref(), move |e| react(&w, &m.channel_id, &m.id, &e, true));
+    }
+    fn open_image(&self, url: String, name: String) {
+        crate::ui::viewer::open(&self.0.win, &url, &name);
+    }
+    fn open_thread(&self, thread_id: &str) {
+        open(&self.0.win, thread_id, false);
+    }
+    fn open_profile(&self, user_id: &str) {
+        crate::ui::profile::show(&self.0.win, user_id, self.0.guild_id.as_deref());
+    }
+    fn width(&self) -> i32 {
+        let w = self.0.win.widget().width();
+        let w = if w > 0 { w } else { 360 };
+        (w.min(760) - 76).max(160)
+    }
+}
+
+/// An invite link to this instance ("https://fluxer.gg/abc").
+fn invite_in(uri: &str) -> Option<String> {
+    let base = session::api()?.instance.invite.clone();
+    let rest = uri.strip_prefix(&format!("{base}/"))?;
+    (!rest.is_empty() && !rest.contains('/')).then(|| rest.to_string())
+}
+
+pub fn react(win: &Window, channel_id: &str, message_id: &str, e: &Emoji, add: bool) {
+    let path = format!("/channels/{channel_id}/messages/{message_id}/reactions/{}/@me", crate::api::enc(&e.route()));
+    if add && e.id.is_none() {
+        crate::data::settings::used_emoji(&e.name);
+    }
+    let w = win.clone();
+    crate::rt::spawn_local(async move {
+        let r = session::call(move |a| async move { if add { a.put(&path, None).await } else { a.delete(&path).await } }).await;
+        if let Err(e) = r {
+            w.toast(&e.text());
+        }
+    });
+}
+
+/// Opens a channel (or thread) on a page of its own; [reply]: with the keyboard ready.
+pub fn open(win: &Window, channel_id: &str, reply: bool) {
+    let known = store::with(|s| s.channel(channel_id).cloned());
+    let Some(ch) = known else {
+        // A thread or channel FluxCtrl hasn't seen: ask the API.
+        let (w, id) = (win.clone(), channel_id.to_string());
+        crate::rt::spawn_local(async move {
+            let path = format!("/channels/{id}");
+            match session::call(move |a| async move { a.get::<Channel>(&path).await }).await {
+                Ok(c) => {
+                    store::with_mut(|s| {
+                        s.channels.insert(c.id.clone(), c.clone());
+                        if let Some(g) = c.guild_id.as_ref().and_then(|g| s.guilds.get_mut(g)) {
+                            if !g.channels.contains(&c.id) {
+                                g.channels.push(c.id.clone());
+                            }
+                        }
+                    });
+                    open(&w, &id, reply);
+                }
+                Err(e) => w.toast(&e.text()),
+            }
+        });
+        return;
+    };
+    if matches!(ch.kind, kind::FORUM | kind::MEDIA | kind::LINK) {
+        crate::ui::guilds::open_channel(win, &ch);
+        return;
+    }
+    let tag = format!("chat:{channel_id}");
+    if let Some(p) = win.nav().find_page(&tag) {
+        win.nav().pop_to_page(&p);
+        return;
+    }
+    let page = page(win, ch, reply);
+    win.push(&page);
+}
+
+fn page(win: &Window, ch: Channel, reply: bool) -> adw::NavigationPage {
+    let title = store::with(|s| s.channel_title(&ch));
+    let shown_title = if ch.guild_id.is_some() && !ch.is_thread() { format!("#{title}") } else { title.clone() };
+    let bar = BackBar::new(&shown_title, None, None);
+    let list = vbox(0);
+    list.add_css_class("msg-list");
+    let typing_label = gtk::Label::builder().xalign(0.0).css_classes(["typing"]).ellipsize(gtk::pango::EllipsizeMode::End).build();
+    let clamp = adw::Clamp::builder().maximum_size(760).child(&list).build();
+    let scroll = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&clamp).build();
+    let jump = gtk::Button::builder().icon_name("go-down-symbolic").css_classes(["jump-button", "circular"]).halign(gtk::Align::End).valign(gtk::Align::End).margin_end(16).margin_bottom(12).visible(false).tooltip_text(t("Jump to the latest")).build();
+    let chat = Rc::new(Chat {
+        win: win.clone(),
+        channel_id: ch.id.clone(),
+        guild_id: ch.guild_id.clone(),
+        list,
+        scroll: scroll.clone(),
+        msgs: RefCell::new(vec![]),
+        pending: RefCell::new(vec![]),
+        rows: RefCell::new(HashMap::new()),
+        loading: Cell::new(false),
+        at_start: Cell::new(false),
+        gap_after: Cell::new(false),
+        first_unread: RefCell::new(None),
+        typing_label: typing_label.clone(),
+        composer: RefCell::new(None),
+        jump: jump.clone(),
+    });
+    OPEN.with(|o| o.borrow_mut().push(Rc::downgrade(&chat)));
+    // Header actions.
+    let more = gtk::Button::builder().icon_name("view-more-symbolic").css_classes(["square-button", "small"]).tooltip_text(t("More")).valign(gtk::Align::Center).build();
+    let c2 = chat.clone();
+    more.connect_clicked(move |b| c2.clone().channel_menu(b.upcast_ref()));
+    bar.hb.pack_end(&more);
+    let callable = matches!(ch.kind, kind::DM | kind::GROUP_DM | kind::VOICE);
+    if callable && session::api().is_some_and(|a| a.instance.voice) {
+        let call = gtk::Button::builder().icon_name("call-start-symbolic").css_classes(["square-button", "small"]).tooltip_text(if ch.kind == kind::VOICE { t("Join voice") } else { t("Call") }).valign(gtk::Align::Center).build();
+        let (w, id) = (win.clone(), ch.id.clone());
+        call.connect_clicked(move |_| crate::ui::call::join(&w, &id));
+        bar.hb.pack_end(&call);
+    }
+    if ch.guild_id.is_some() && !ch.is_thread() && matches!(ch.kind, kind::TEXT | kind::ANNOUNCEMENT) {
+        let th = gtk::Button::builder().icon_name("fluxctrl-thread-symbolic").css_classes(["square-button", "small"]).tooltip_text(t("Threads")).valign(gtk::Align::Center).build();
+        let (w, id) = (win.clone(), ch.id.clone());
+        th.connect_clicked(move |_| w.push(&crate::ui::threads::list_page(&w, &id)));
+        bar.hb.pack_end(&th);
+    }
+    chat.update_subtitle(&bar);
+    // The message list with the jump button over it, then typing, then the composer.
+    let overlay = gtk::Overlay::new();
+    overlay.set_child(Some(&scroll));
+    overlay.add_overlay(&jump);
+    let c2 = chat.clone();
+    jump.connect_clicked(move |_| c2.clone().to_latest());
+    let body = vbox(0);
+    body.append(&overlay);
+    body.append(&typing_label);
+    let can_send = store::with(|s| s.can_send(&ch.id));
+    let archived = ch.thread_metadata.as_ref().is_some_and(|m| m.archived || m.locked);
+    if can_send && !archived {
+        let comp = chat.clone().build_composer();
+        body.append(&comp);
+    } else {
+        let note = gtk::Label::builder().label(if archived { t("This thread is archived.") } else { t("You can't send messages here.") }).css_classes(["dim-label", "composer-note"]).build();
+        body.append(&note);
+    }
+    // Older messages when scrolled to the top; read marks at the bottom.
+    let c2 = chat.clone();
+    scroll.vadjustment().connect_value_changed(move |a| {
+        if a.value() < 400.0 && !c2.loading.get() && !c2.at_start.get() && !c2.msgs.borrow().is_empty() {
+            c2.clone().load_older();
+        }
+        let bottom = a.upper() - a.page_size() - a.value() < 80.0;
+        c2.jump.set_visible(!bottom || c2.gap_after.get());
+        if bottom && !c2.gap_after.get() {
+            c2.mark_read();
+        }
+    });
+    // Events.
+    let c2 = Rc::downgrade(&chat);
+    events::on(Kind::Messages, &chat.list, move |e| {
+        if let (Some(c), Event::Messages(d)) = (c2.upgrade(), e) {
+            if d.1 == c.channel_id {
+                c.on_event(&d.0, &d.2);
+            }
+        }
+    });
+    let (c2, b2) = (Rc::downgrade(&chat), bar.clone());
+    events::on(Kind::Typing, &chat.list, move |_| {
+        if let Some(c) = c2.upgrade() {
+            c.update_typing();
+            c.update_subtitle(&b2);
+        }
+    });
+    let (c2, b2) = (Rc::downgrade(&chat), bar.clone());
+    events::on(Kind::Presence, &chat.list, move |_| {
+        if let Some(c) = c2.upgrade() {
+            c.update_subtitle(&b2);
+        }
+    });
+    let (c2, b2) = (Rc::downgrade(&chat), bar.clone());
+    events::on(Kind::Channels, &chat.list, move |_| {
+        if let Some(c) = c2.upgrade() {
+            if let Some(ch) = store::with(|s| s.channel(&c.channel_id).cloned()) {
+                let t = store::with(|s| s.channel_title(&ch));
+                b2.set_title(&if ch.guild_id.is_some() && !ch.is_thread() { format!("#{t}") } else { t });
+                c.update_subtitle(&b2);
+            }
+        }
+    });
+    // Reconnected: fetch what came meanwhile.
+    let c2 = Rc::downgrade(&chat);
+    events::on(Kind::Session, &chat.list, move |_| {
+        if let Some(c) = c2.upgrade() {
+            if store::with(|s| s.ready) {
+                c.catch_up();
+            }
+        }
+    });
+    // Typing dots expire.
+    let c2 = Rc::downgrade(&chat);
+    glib::timeout_add_seconds_local(3, move || match c2.upgrade() {
+        Some(c) => {
+            c.update_typing();
+            glib::ControlFlow::Continue
+        }
+        None => glib::ControlFlow::Break,
+    });
+    let tv = adw::ToolbarView::new();
+    tv.add_top_bar(&bar.hb);
+    tv.set_content(Some(&body));
+    let page = adw::NavigationPage::builder().title(&title).tag(format!("chat:{}", ch.id)).child(&tv).build();
+    let c2 = chat.clone();
+    page.connect_shown(move |_| {
+        if let Some(s) = session::current() {
+            s.set_viewing(Some(&c2.channel_id));
+        }
+    });
+    let c2 = chat.clone();
+    page.connect_hidden(move |_| {
+        if let Some(s) = session::current() {
+            if s.viewing().as_deref() == Some(c2.channel_id.as_str()) {
+                s.set_viewing(None);
+            }
+        }
+    });
+    *chat.first_unread.borrow_mut() = store::with(|s| if s.unread(&ch.id) { s.read.get(&ch.id).and_then(|r| r.last_message_id.clone()) } else { None });
+    chat.clone().load_initial();
+    if reply {
+        let c2 = chat.clone();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(400), move || {
+            if let Some(c) = c2.composer.borrow().as_ref() {
+                c.view.grab_focus();
+            }
+        });
+    }
+    page
+}
+
+impl Chat {
+    fn host(self: &Rc<Self>) -> Rc<dyn Host> {
+        Rc::new(ChatHost(self.clone()))
+    }
+
+    fn update_subtitle(&self, bar: &BackBar) {
+        let (sub, typing) = store::with(|s| {
+            let typing = s.typing_in(&self.channel_id);
+            let c = s.channel(&self.channel_id);
+            let sub = match c {
+                Some(c) if c.kind == kind::DM => {
+                    let uid = c.recipients.first().map(|u| u.id.clone()).unwrap_or_default();
+                    status_text(&s.status_of(&uid))
+                }
+                Some(c) if c.kind == kind::GROUP_DM => plural(c.recipients.len() as i64 + 1, "{n} member", "{n} members", &[]),
+                Some(c) if c.is_thread() => c.parent_id.as_deref().and_then(|p| s.channel(p)).map(|p| format!("#{}", p.name.clone().unwrap_or_default())).unwrap_or_default(),
+                Some(c) => c.topic.clone().unwrap_or_else(|| c.guild_id.as_deref().map(|g| s.guild_name(g)).unwrap_or_default()),
+                None => String::new(),
+            };
+            (sub, !typing.is_empty())
+        });
+        bar.set_subtitle(if typing { t("typing…") } else { &sub });
+    }
+
+    fn update_typing(&self) {
+        let names: Vec<String> = store::with(|s| s.typing_in(&self.channel_id).iter().map(|u| s.name(u, self.guild_id.as_deref())).collect());
+        let text = match names.len() {
+            0 => String::new(),
+            1 => f("{name} is typing…", &[("name", &names[0])]),
+            2 => f("{a} and {b} are typing…", &[("a", &names[0]), ("b", &names[1])]),
+            n => plural(n as i64, "{n} person is typing…", "{n} people are typing…", &[]),
+        };
+        self.typing_label.set_label(&text);
+        self.typing_label.set_visible(!text.is_empty());
+    }
+
+    fn mark_read(&self) {
+        let active = self.win.widget().is_active();
+        if !active {
+            return;
+        }
+        if let Some(s) = session::current() {
+            if s.viewing().as_deref() == Some(self.channel_id.as_str()) {
+                s.ack(&self.channel_id);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- loading
+
+    fn load_initial(self: Rc<Self>) {
+        self.loading.set(true);
+        let spinner = gtk::Spinner::builder().spinning(true).halign(gtk::Align::Center).margin_top(32).width_request(28).height_request(28).build();
+        self.list.append(&spinner);
+        let id = self.channel_id.clone();
+        let me = self.clone();
+        crate::rt::spawn_local(async move {
+            let path = format!("/channels/{id}/messages?limit={PAGE}");
+            let r = session::call(move |a| async move { a.get::<Vec<Message>>(&path).await }).await;
+            me.loading.set(false);
+            match r {
+                Ok(mut v) => {
+                    v.reverse();
+                    if v.len() < PAGE {
+                        me.at_start.set(true);
+                    }
+                    *me.msgs.borrow_mut() = v;
+                    me.clone().render_all();
+                    me.clone().scroll_to_bottom();
+                }
+                Err(e) => {
+                    clear(&me.list);
+                    me.list.append(&message_view("dialog-error-symbolic", t("Couldn't load the messages"), Some(&e.text()), None));
+                }
+            }
+        });
+    }
+
+    fn catch_up(self: &Rc<Self>) {
+        let after = self.msgs.borrow().last().map(|m| m.id.clone());
+        let Some(after) = after else { return };
+        if self.gap_after.get() {
+            return;
+        }
+        let (id, me) = (self.channel_id.clone(), self.clone());
+        crate::rt::spawn_local(async move {
+            let path = format!("/channels/{id}/messages?limit=100&after={after}");
+            if let Ok(mut v) = session::call(move |a| async move { a.get::<Vec<Message>>(&path).await }).await {
+                v.reverse();
+                if !v.is_empty() {
+                    let at_bottom = me.is_at_bottom();
+                    me.msgs.borrow_mut().extend(v);
+                    me.clone().render_all();
+                    if at_bottom {
+                        me.clone().scroll_to_bottom();
+                    }
+                }
+            }
+        });
+    }
+
+    fn load_older(self: Rc<Self>) {
+        let before = self.msgs.borrow().first().map(|m| m.id.clone());
+        let Some(before) = before else { return };
+        self.loading.set(true);
+        let (id, me) = (self.channel_id.clone(), self.clone());
+        crate::rt::spawn_local(async move {
+            let path = format!("/channels/{id}/messages?limit={PAGE}&before={before}");
+            let r = session::call(move |a| async move { a.get::<Vec<Message>>(&path).await }).await;
+            if let Ok(mut v) = r {
+                if v.len() < PAGE {
+                    me.at_start.set(true);
+                }
+                v.reverse();
+                let adj = me.scroll.vadjustment();
+                let from_bottom = adj.upper() - adj.value();
+                {
+                    let mut msgs = me.msgs.borrow_mut();
+                    let mut all = v;
+                    all.append(&mut msgs);
+                    *msgs = all;
+                }
+                me.clone().render_all();
+                // Keep what was on screen in place.
+                let me2 = me.clone();
+                glib::idle_add_local_once(move || {
+                    let adj = me2.scroll.vadjustment();
+                    adj.set_value((adj.upper() - from_bottom).max(0.0));
+                    me2.loading.set(false);
+                });
+            } else {
+                me.loading.set(false);
+            }
+        });
+    }
+
+    /// Shows the messages around one (a reply's original, a search result, a pin).
+    pub fn jump_to(self: Rc<Self>, message_id: &str) {
+        if let Some(w) = self.rows.borrow().get(message_id).cloned() {
+            self.flash(&w);
+            return;
+        }
+        let (id, me, mid) = (self.channel_id.clone(), self.clone(), message_id.to_string());
+        crate::rt::spawn_local(async move {
+            let path = format!("/channels/{id}/messages?limit={PAGE}&around={mid}");
+            match session::call(move |a| async move { a.get::<Vec<Message>>(&path).await }).await {
+                Ok(mut v) => {
+                    v.reverse();
+                    me.at_start.set(false);
+                    me.gap_after.set(true);
+                    *me.msgs.borrow_mut() = v;
+                    me.clone().render_all();
+                    let me2 = me.clone();
+                    glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || {
+                        if let Some(w) = me2.rows.borrow().get(&mid).cloned() {
+                            me2.flash(&w);
+                        }
+                    });
+                }
+                Err(e) => me.win.toast(&e.text()),
+            }
+        });
+    }
+
+    fn flash(&self, w: &gtk::Widget) {
+        if let Some(p) = w.compute_point(&self.list, &gtk::graphene::Point::new(0.0, 0.0)) {
+            let adj = self.scroll.vadjustment();
+            adj.set_value((p.y() as f64 - adj.page_size() / 3.0).max(0.0));
+        }
+        w.add_css_class("jump-highlight");
+        let w2 = w.clone();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(1600), move || w2.remove_css_class("jump-highlight"));
+    }
+
+    fn to_latest(self: Rc<Self>) {
+        if self.gap_after.get() {
+            self.gap_after.set(false);
+            self.at_start.set(false);
+            clear(&self.list);
+            self.msgs.borrow_mut().clear();
+            self.load_initial();
+        } else {
+            self.scroll_to_bottom();
+        }
+    }
+
+    fn is_at_bottom(&self) -> bool {
+        let a = self.scroll.vadjustment();
+        a.upper() - a.page_size() - a.value() < 80.0
+    }
+
+    fn scroll_to_bottom(self: Rc<Self>) {
+        // Twice: pictures change the height as they arrive.
+        for ms in [30u64, 300] {
+            let me = self.clone();
+            glib::timeout_add_local_once(std::time::Duration::from_millis(ms), move || {
+                let adj = me.scroll.vadjustment();
+                adj.set_value(adj.upper());
+                if ms == 300 {
+                    me.mark_read();
+                }
+            });
+        }
+    }
+
+    // ---------------------------------------------------------------- drawing
+
+    fn grouped(prev: Option<&Message>, m: &Message) -> bool {
+        let Some(p) = prev else { return false };
+        p.author.id == m.author.id && !p.is_system() && !m.is_system() && m.kind != mtype::REPLY && (m.ms() - p.ms()) < 7 * 60 * 1000 && crate::ui::util::same_day(p.ms() / 1000, m.ms() / 1000) && p.webhook_id == m.webhook_id
+    }
+
+    fn render_all(self: Rc<Self>) {
+        clear(&self.list);
+        self.rows.borrow_mut().clear();
+        let host = self.host();
+        let msgs = self.msgs.borrow().clone();
+        if self.at_start.get() {
+            let start = vbox(6);
+            start.add_css_class("chat-start");
+            let title = store::with(|s| s.channel(&self.channel_id).map(|c| s.channel_title(c)).unwrap_or_default());
+            start.append(&gtk::Label::builder().label(&title).xalign(0.0).wrap(true).css_classes(["title-2"]).build());
+            start.append(&label(t("This is the beginning of the conversation."), &["dim-label"]));
+            self.list.append(&start);
+        }
+        let first_unread = self.first_unread.borrow().clone();
+        let mut prev: Option<&Message> = None;
+        for m in &msgs {
+            if prev.is_none_or(|p| !crate::ui::util::same_day(p.ms() / 1000, m.ms() / 1000)) {
+                self.list.append(&message::day_separator(m.ms() / 1000));
+            }
+            let mut first = !Self::grouped(prev, m);
+            if let (Some(fu), Some(p)) = (&first_unread, prev) {
+                if p.id == *fu && m.author.id != session::me() {
+                    self.list.append(&message::new_separator());
+                    first = true;
+                }
+            }
+            let w = message::row(&host, m, first, false);
+            self.rows.borrow_mut().insert(m.id.clone(), w.clone());
+            self.list.append(&w);
+            prev = Some(m);
+        }
+        for (_, m) in self.pending.borrow().iter() {
+            let w = message::row(&host, m, !Self::grouped(prev, m), true);
+            self.list.append(&w);
+        }
+        if msgs.is_empty() && self.pending.borrow().is_empty() && !self.at_start.get() {
+            self.list.append(&message_view("fluxctrl-chat-symbolic", t("No messages yet"), Some(t("Say hello!")), None));
+        }
+    }
+
+    fn redraw_row(self: &Rc<Self>, id: &str) {
+        let Some(old) = self.rows.borrow().get(id).cloned() else { return };
+        let msgs = self.msgs.borrow().clone();
+        let Some(i) = msgs.iter().position(|m| m.id == id) else { return };
+        let prev = if i > 0 { msgs.get(i - 1) } else { None };
+        let first = !Self::grouped(prev, &msgs[i]) || old.has_css_class("first");
+        let w = message::row(&self.host(), &msgs[i], first, false);
+        self.list.insert_child_after(&w, Some(&old));
+        self.list.remove(&old);
+        self.rows.borrow_mut().insert(id.to_string(), w);
+    }
+
+    fn on_event(self: &Rc<Self>, t: &str, d: &Value) {
+        match t {
+            "MESSAGE_CREATE" => {
+                if self.gap_after.get() {
+                    return;
+                }
+                let Ok(m) = serde_json::from_value::<Message>(d.clone()) else { return };
+                if self.msgs.borrow().iter().any(|x| x.id == m.id) {
+                    return;
+                }
+                // Our own message coming back: the local copy goes.
+                let nonce = m.nonce.as_ref().and_then(|n| n.as_str().map(str::to_string).or(n.as_i64().map(|i| i.to_string())));
+                let had_pending = match nonce {
+                    Some(n) => {
+                        let mut p = self.pending.borrow_mut();
+                        let before = p.len();
+                        p.retain(|(k, _)| *k != n);
+                        p.len() != before
+                    }
+                    None => false,
+                };
+                let at_bottom = self.is_at_bottom();
+                let prev = self.msgs.borrow().last().cloned();
+                self.msgs.borrow_mut().push(m.clone());
+                if had_pending || !self.pending.borrow().is_empty() {
+                    self.clone().render_all();
+                } else {
+                    if prev.as_ref().is_none_or(|p| !crate::ui::util::same_day(p.ms() / 1000, m.ms() / 1000)) {
+                        self.list.append(&message::day_separator(m.ms() / 1000));
+                    }
+                    // The "No messages yet" placeholder goes.
+                    if prev.is_none() {
+                        self.clone().render_all();
+                    } else {
+                        let w = message::row(&self.host(), &m, !Self::grouped(prev.as_ref(), &m), false);
+                        self.rows.borrow_mut().insert(m.id.clone(), w.clone());
+                        self.list.append(&w);
+                    }
+                }
+                if at_bottom || m.author.id == session::me() {
+                    self.clone().scroll_to_bottom();
+                }
+            }
+            "MESSAGE_UPDATE" => {
+                let id = d["id"].as_str().unwrap_or_default().to_string();
+                let found = {
+                    let mut msgs = self.msgs.borrow_mut();
+                    match msgs.iter_mut().find(|m| m.id == id) {
+                        Some(m) => {
+                            // A partial update (an embed arriving) keeps the rest.
+                            let mut v = serde_json::to_value(&*m).unwrap_or(Value::Null);
+                            if let (Some(o), Some(n)) = (v.as_object_mut(), d.as_object()) {
+                                for (k, x) in n {
+                                    o.insert(k.clone(), x.clone());
+                                }
+                            }
+                            if let Ok(nm) = serde_json::from_value::<Message>(v) {
+                                *m = nm;
+                            }
+                            true
+                        }
+                        None => false,
+                    }
+                };
+                if found {
+                    self.redraw_row(&id);
+                }
+            }
+            "MESSAGE_DELETE" => {
+                let id = d["id"].as_str().unwrap_or_default();
+                let before = self.msgs.borrow().len();
+                self.msgs.borrow_mut().retain(|m| m.id != id);
+                if self.msgs.borrow().len() != before {
+                    self.clone().render_all();
+                }
+            }
+            "MESSAGE_DELETE_BULK" => {
+                let ids: Vec<String> = d["ids"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect();
+                self.msgs.borrow_mut().retain(|m| !ids.contains(&m.id));
+                self.clone().render_all();
+            }
+            "MESSAGE_REACTION_ADD" | "MESSAGE_REACTION_REMOVE" | "MESSAGE_REACTION_REMOVE_ALL" | "MESSAGE_REACTION_REMOVE_EMOJI" => {
+                let id = d["message_id"].as_str().unwrap_or_default().to_string();
+                let me = session::me();
+                let e: Emoji = serde_json::from_value(d["emoji"].clone()).unwrap_or_default();
+                let mine = d["user_id"].as_str() == Some(me.as_str());
+                {
+                    let mut msgs = self.msgs.borrow_mut();
+                    let Some(m) = msgs.iter_mut().find(|m| m.id == id) else { return };
+                    match t {
+                        "MESSAGE_REACTION_ADD" => match m.reactions.iter_mut().find(|r| r.emoji.same(&e)) {
+                            Some(r) => {
+                                r.count += 1;
+                                r.me |= mine;
+                            }
+                            None => m.reactions.push(crate::api::types::Reaction { emoji: e, count: 1, me: mine }),
+                        },
+                        "MESSAGE_REACTION_REMOVE" => {
+                            if let Some(r) = m.reactions.iter_mut().find(|r| r.emoji.same(&e)) {
+                                r.count -= 1;
+                                if mine {
+                                    r.me = false;
+                                }
+                            }
+                            m.reactions.retain(|r| r.count > 0);
+                        }
+                        "MESSAGE_REACTION_REMOVE_EMOJI" => m.reactions.retain(|r| !r.emoji.same(&e)),
+                        _ => m.reactions.clear(),
+                    }
+                }
+                self.redraw_row(&id);
+            }
+            "MESSAGE_POLL_VOTE_ADD" | "MESSAGE_POLL_VOTE_REMOVE" => {
+                let id = d["message_id"].as_str().unwrap_or_default().to_string();
+                let (me, mine) = (session::me(), d["user_id"].as_str().map(str::to_string));
+                let answer = d["answer_id"].as_i64().unwrap_or(0);
+                let add = t == "MESSAGE_POLL_VOTE_ADD";
+                {
+                    let mut msgs = self.msgs.borrow_mut();
+                    let Some(m) = msgs.iter_mut().find(|m| m.id == id) else { return };
+                    if let Some(p) = m.poll.as_mut() {
+                        let results = p.as_object_mut().map(|o| o.entry("results").or_insert(json!({"answer_counts": [], "total_votes": 0})));
+                        if let Some(r) = results {
+                            let mut counts: Vec<Value> = r["answer_counts"].as_array().cloned().unwrap_or_default();
+                            match counts.iter_mut().find(|c| c["id"].as_i64() == Some(answer)) {
+                                Some(c) => {
+                                    let n = c["count"].as_i64().unwrap_or(0) + if add { 1 } else { -1 };
+                                    c["count"] = json!(n.max(0));
+                                    if mine.as_deref() == Some(me.as_str()) {
+                                        c["me_voted"] = json!(add);
+                                    }
+                                }
+                                None if add => counts.push(json!({"id": answer, "count": 1, "me_voted": mine.as_deref() == Some(me.as_str())})),
+                                None => {}
+                            }
+                            let total: i64 = counts.iter().map(|c| c["count"].as_i64().unwrap_or(0)).sum();
+                            r["answer_counts"] = json!(counts);
+                            r["total_votes"] = json!(total);
+                        }
+                    }
+                }
+                self.redraw_row(&id);
+            }
+            "MESSAGE_ACK" => {}
+            _ => {}
+        }
+    }
+
+    // ---------------------------------------------------------------- menus
+
+    fn channel_menu(self: Rc<Self>, anchor: &gtk::Widget) {
+        let c = store::with(|s| s.channel(&self.channel_id).cloned());
+        let Some(c) = c else { return };
+        let muted = store::with(|s| s.channel_muted(&c.id));
+        let mut items: Vec<(String, &'static str, bool, Box<dyn Fn()>)> = vec![];
+        let (w, id) = (self.win.clone(), c.id.clone());
+        items.push((t("Pinned messages").into(), "view-pin-symbolic", false, Box::new(move || w.push(&crate::ui::pins::page(&w, &id)))));
+        let (w, id, g) = (self.win.clone(), c.id.clone(), c.guild_id.clone());
+        items.push((t("Search").into(), "system-search-symbolic", false, Box::new(move || w.push(&crate::ui::search::page(&w, g.clone(), Some(id.clone()))))));
+        let (w, c2) = (self.win.clone(), c.clone());
+        items.push((t("Members").into(), "system-users-symbolic", false, Box::new(move || match &c2.guild_id {
+            Some(g) => w.push(&crate::ui::members::guild_page(&w, g, Some(&c2.id))),
+            None => w.push(&crate::ui::members::group_page(&w, &c2.id)),
+        })));
+        if c.kind == kind::DM {
+            let (w, uid) = (self.win.clone(), c.recipients.first().map(|u| u.id.clone()).unwrap_or_default());
+            items.push((t("Profile").into(), "avatar-default-symbolic", false, Box::new(move || crate::ui::profile::show(&w, &uid, None))));
+        }
+        let (w, c2) = (self.win.clone(), c.clone());
+        items.push((t("Notification settings").into(), "preferences-system-notifications-symbolic", false, Box::new(move || crate::ui::notif::channel_sheet(&w, &c2))));
+        let (w, id, g) = (self.win.clone(), c.id.clone(), c.guild_id.clone());
+        items.push((if muted { t("Unmute") } else { t("Mute") }.into(), "notifications-disabled-symbolic", false, Box::new(move || crate::ui::notif::set_channel_mute(&w, g.as_deref(), &id, !muted))));
+        if c.kind == kind::GROUP_DM {
+            let (w, id) = (self.win.clone(), c.id.clone());
+            items.push((t("Add people").into(), "contact-new-symbolic", false, Box::new(move || crate::ui::friends::add_to_group(&w, &id))));
+        }
+        crate::ui::chats::menu(anchor, items);
+    }
+
+    fn message_menu(self: Rc<Self>, anchor: &gtk::Widget, m: &Message) {
+        let me = session::me();
+        let own = m.author.id == me;
+        let perms = store::with(|s| s.permissions(&self.channel_id));
+        let private = self.guild_id.is_none();
+        let editable = own && matches!(m.kind, mtype::DEFAULT | mtype::REPLY) && m.poll.is_none();
+        let can_delete = own || perms & perm::MANAGE_MESSAGES != 0;
+        let can_pin = private || perms & perm::PIN_MESSAGES != 0 || perms & perm::MANAGE_MESSAGES != 0;
+        let can_react = private || perms & perm::ADD_REACTIONS != 0;
+        let pop = gtk::Popover::builder().has_arrow(false).css_classes(["ctrl-menu"]).build();
+        let col = vbox(0);
+        // Quick reactions on top.
+        if can_react {
+            let quick = hbox(2);
+            quick.add_css_class("quick-reactions");
+            let mut emoji: Vec<String> = crate::data::settings::load().recent_emoji.into_iter().take(5).collect();
+            for d in ["👍", "❤️", "😂", "😮", "😢", "🙏"] {
+                if emoji.len() >= 6 {
+                    break;
+                }
+                if !emoji.iter().any(|e| e == d) {
+                    emoji.push(d.to_string());
+                }
+            }
+            for e in emoji {
+                let b = gtk::Button::builder().label(&e).css_classes(["flat", "quick-emoji"]).build();
+                let (w, m2, p) = (self.win.clone(), m.clone(), pop.clone());
+                b.connect_clicked(move |_| {
+                    p.popdown();
+                    react(&w, &m2.channel_id, &m2.id, &Emoji { name: e.clone(), ..Default::default() }, true);
+                });
+                quick.append(&b);
+            }
+            let more = gtk::Button::builder().icon_name("fluxctrl-smile-symbolic").css_classes(["flat", "quick-emoji"]).tooltip_text(t("More emoji")).build();
+            let (me2, m2, p, a2) = (self.clone(), m.clone(), pop.clone(), anchor.clone());
+            more.connect_clicked(move |_| {
+                p.popdown();
+                ChatHost(me2.clone()).pick_reaction(&a2, &m2);
+            });
+            quick.append(&more);
+            col.append(&quick);
+        }
+        let mut items: Vec<(String, &'static str, bool, Box<dyn Fn()>)> = vec![];
+        if store::with(|s| s.can_send(&self.channel_id)) && matches!(m.kind, mtype::DEFAULT | mtype::REPLY) {
+            let (me2, m2) = (self.clone(), m.clone());
+            items.push((t("Reply").into(), "fluxctrl-reply-symbolic", false, Box::new(move || me2.start_reply(&m2))));
+        }
+        if editable {
+            let (me2, m2) = (self.clone(), m.clone());
+            items.push((t("Edit").into(), "document-edit-symbolic", false, Box::new(move || me2.start_edit(&m2))));
+        }
+        if !m.content.is_empty() {
+            let (w, text) = (self.win.clone(), m.content.clone());
+            items.push((t("Copy text").into(), "edit-copy-symbolic", false, Box::new(move || {
+                w.widget().clipboard().set_text(&text);
+                w.toast(t("Copied"));
+            })));
+        }
+        {
+            let (w, m2, g) = (self.win.clone(), m.clone(), self.guild_id.clone());
+            items.push((t("Copy link").into(), "fluxctrl-link-symbolic", false, Box::new(move || {
+                let base = session::api().map(|a| a.instance.webapp.clone()).unwrap_or_default();
+                let link = format!("{base}/channels/{}/{}/{}", g.clone().unwrap_or_else(|| "@me".into()), m2.channel_id, m2.id);
+                w.widget().clipboard().set_text(&link);
+                w.toast(t("Link copied"));
+            })));
+        }
+        if can_pin && matches!(m.kind, mtype::DEFAULT | mtype::REPLY) {
+            let (w, m2) = (self.win.clone(), m.clone());
+            items.push((if m.pinned { t("Unpin") } else { t("Pin") }.into(), "view-pin-symbolic", false, Box::new(move || {
+                let (w, m2) = (w.clone(), m2.clone());
+                crate::rt::spawn_local(async move {
+                    let path = format!("/channels/{}/pins/{}", m2.channel_id, m2.id);
+                    let pinned = m2.pinned;
+                    let r = session::call(move |a| async move { if pinned { a.delete(&path).await } else { a.put(&path, None).await } }).await;
+                    w.toast(&match r {
+                        Ok(_) => if pinned { t("Unpinned") } else { t("Pinned") }.to_string(),
+                        Err(e) => e.text(),
+                    });
+                });
+            })));
+        }
+        let thread_ok = self.guild_id.is_some() && m.thread.is_none() && store::with(|s| s.channel(&self.channel_id).is_some_and(|c| matches!(c.kind, kind::TEXT | kind::ANNOUNCEMENT)) && s.can(&self.channel_id, perm::CREATE_PUBLIC_THREADS));
+        if thread_ok {
+            let (w, m2) = (self.win.clone(), m.clone());
+            items.push((t("Start a thread").into(), "fluxctrl-thread-symbolic", false, Box::new(move || crate::ui::threads::start_from(&w, &m2))));
+        }
+        if !own {
+            let (me2, m2) = (self.clone(), m.clone());
+            items.push((t("Mark unread").into(), "mail-unread-symbolic", false, Box::new(move || me2.mark_unread(&m2))));
+        }
+        {
+            let (w, m2) = (self.win.clone(), m.clone());
+            items.push((t("Save message").into(), "document-save-symbolic", false, Box::new(move || {
+                let (w, m2) = (w.clone(), m2.clone());
+                crate::rt::spawn_local(async move {
+                    let body = json!({"channel_id": m2.channel_id, "message_id": m2.id});
+                    let r = session::call(move |a| async move { a.post("/users/@me/saved-messages", &body).await }).await;
+                    w.toast(&match r {
+                        Ok(_) => t("Saved: find it in Inbox").to_string(),
+                        Err(e) => e.text(),
+                    });
+                });
+            })));
+        }
+        if can_delete {
+            let (w, m2) = (self.win.clone(), m.clone());
+            items.push((t("Delete").into(), "user-trash-symbolic", true, Box::new(move || {
+                let (w2, m3) = (w.clone(), m2.clone());
+                confirm(w.widget(), t("Delete this message?"), t("This can't be undone."), t("Delete"), true, move || {
+                    let (w, m3) = (w2.clone(), m3.clone());
+                    crate::rt::spawn_local(async move {
+                        let path = format!("/channels/{}/messages/{}", m3.channel_id, m3.id);
+                        if let Err(e) = session::call(move |a| async move { a.delete(&path).await }).await {
+                            w.toast(&e.text());
+                        }
+                    });
+                });
+            })));
+        }
+        for (text, icon_name, danger, action) in items {
+            let content = hbox(12);
+            content.append(&gtk::Image::from_icon_name(icon_name));
+            content.append(&gtk::Label::builder().label(&text).xalign(0.0).hexpand(true).build());
+            let b = gtk::Button::builder().child(&content).css_classes(["flat", "menu-entry"]).build();
+            if danger {
+                b.add_css_class("danger");
+            }
+            let p = pop.clone();
+            b.connect_clicked(move |_| {
+                p.popdown();
+                action();
+            });
+            col.append(&b);
+        }
+        pop.set_child(Some(&col));
+        pop.set_parent(anchor);
+        pop.connect_closed(|p| {
+            let p = p.clone();
+            glib::idle_add_local_once(move || p.unparent());
+        });
+        pop.popup();
+    }
+
+    fn mark_unread(self: &Rc<Self>, m: &Message) {
+        let prev = {
+            let msgs = self.msgs.borrow();
+            msgs.iter().position(|x| x.id == m.id).and_then(|i| if i > 0 { msgs.get(i - 1).map(|p| p.id.clone()) } else { None })
+        };
+        let target = prev.unwrap_or_else(|| ((crate::api::sf(&m.id)) - 1).to_string());
+        let cid = self.channel_id.clone();
+        store::with_mut(|s| {
+            let r = s.read.entry(cid.clone()).or_insert_with(|| crate::api::types::ReadState { id: cid.clone(), ..Default::default() });
+            r.last_message_id = Some(target.clone());
+        });
+        if let Some(s) = session::current() {
+            s.set_viewing(None);
+        }
+        events::emit(&Event::Unread);
+        let w = self.win.clone();
+        crate::rt::spawn_local(async move {
+            let body = json!({"read_states": [{"channel_id": cid, "message_id": target, "manual": true}]});
+            if let Err(e) = session::call(move |a| async move { a.post("/read-states/ack", &body).await }).await {
+                w.toast(&e.text());
+            }
+        });
+        self.win.pop();
+    }
+
+    // ---------------------------------------------------------------- composer
+
+    fn build_composer(self: Rc<Self>) -> gtk::Box {
+        let root = vbox(0);
+        root.add_css_class("composer");
+        // Suggestions (autocomplete) above everything.
+        let suggest = vbox(0);
+        suggest.add_css_class("suggestions");
+        suggest.set_visible(false);
+        root.append(&suggest);
+        // Reply / edit bar.
+        let bar = hbox(8);
+        bar.add_css_class("composer-bar");
+        bar.set_visible(false);
+        let bar_label = gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build();
+        bar.append(&bar_label);
+        let ping = gtk::ToggleButton::builder().icon_name("fluxctrl-at-symbolic").active(true).css_classes(["flat", "circular"]).tooltip_text(t("Mention the author")).build();
+        bar.append(&ping);
+        let close = gtk::Button::builder().icon_name("window-close-symbolic").css_classes(["flat", "circular"]).tooltip_text(t("Cancel")).build();
+        bar.append(&close);
+        root.append(&bar);
+        let files_box = hbox(6);
+        files_box.add_css_class("composer-files");
+        files_box.set_visible(false);
+        root.append(&files_box);
+        let row = hbox(6);
+        row.add_css_class("composer-row");
+        let attach = gtk::Button::builder().icon_name("list-add-symbolic").css_classes(["composer-button"]).tooltip_text(t("Attach files")).valign(gtk::Align::End).build();
+        let can_attach = store::with(|s| self.guild_id.is_none() || s.can(&self.channel_id, perm::ATTACH_FILES));
+        attach.set_visible(can_attach);
+        row.append(&attach);
+        let view = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).accepts_tab(false).css_classes(["composer-text"]).top_margin(9).bottom_margin(9).left_margin(12).right_margin(12).build();
+        view.set_input_hints(gtk::InputHints::SPELLCHECK | gtk::InputHints::EMOJI | gtk::InputHints::WORD_COMPLETION);
+        let sc = gtk::ScrolledWindow::builder().child(&view).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(140).hexpand(true).css_classes(["composer-field"]).build();
+        let placeholder = gtk::Label::builder().label(f("Message {where}", &[("where", &store::with(|s| s.channel(&self.channel_id).map(|c| if c.guild_id.is_some() && !c.is_thread() { format!("#{}", s.channel_title(c)) } else { s.channel_title(c) }).unwrap_or_default()))])).css_classes(["composer-placeholder"]).xalign(0.0).can_target(false).margin_start(14).ellipsize(gtk::pango::EllipsizeMode::End).build();
+        let o = gtk::Overlay::new();
+        o.set_child(Some(&sc));
+        o.add_overlay(&placeholder);
+        o.set_hexpand(true);
+        row.append(&o);
+        let emoji = gtk::Button::builder().icon_name("fluxctrl-smile-symbolic").css_classes(["composer-button"]).tooltip_text(t("Emoji")).valign(gtk::Align::End).build();
+        row.append(&emoji);
+        let send = gtk::Button::builder().icon_name("document-send-symbolic").css_classes(["composer-send"]).tooltip_text(t("Send")).valign(gtk::Align::End).sensitive(false).build();
+        row.append(&send);
+        root.append(&row);
+        let comp = Rc::new(Composer { view: view.clone(), send: send.clone(), reply: RefCell::new(None), reply_ping: Cell::new(true), editing: RefCell::new(None), files: RefCell::new(vec![]), bar, bar_label, ping: ping.clone(), files_box, suggest, last_typing: Cell::new(0) });
+        self.composer.replace(Some(comp.clone()));
+        // Text changes: placeholder, send button, typing, autocomplete.
+        let (me, c2, ph) = (Rc::downgrade(&self), comp.clone(), placeholder.clone());
+        view.buffer().connect_changed(move |b| {
+            let text = b.text(&b.start_iter(), &b.end_iter(), false).to_string();
+            ph.set_visible(text.is_empty());
+            c2.send.set_sensitive(!text.trim().is_empty() || !c2.files.borrow().is_empty());
+            if let Some(me) = me.upgrade() {
+                if !text.is_empty() && c2.editing.borrow().is_none() {
+                    me.typing();
+                }
+                me.autocomplete(&c2);
+            }
+        });
+        let c2 = comp.clone();
+        ping.connect_toggled(move |p| c2.reply_ping.set(p.is_active()));
+        let (me, c2) = (Rc::downgrade(&self), comp.clone());
+        close.connect_clicked(move |_| {
+            if let Some(me) = me.upgrade() {
+                me.cancel_bar(&c2);
+            }
+        });
+        let me = Rc::downgrade(&self);
+        send.connect_clicked(move |_| {
+            if let Some(me) = me.upgrade() {
+                me.send();
+            }
+        });
+        // Enter sends when the setting says so (Shift+Enter: a new line); Escape cancels a reply/edit.
+        let key = gtk::EventControllerKey::new();
+        let (me, c2) = (Rc::downgrade(&self), comp.clone());
+        key.connect_key_pressed(move |_, k, _, mods| {
+            let Some(me) = me.upgrade() else { return glib::Propagation::Proceed };
+            if (k == gtk::gdk::Key::Return || k == gtk::gdk::Key::KP_Enter) && !mods.contains(gtk::gdk::ModifierType::SHIFT_MASK) {
+                if c2.suggest.is_visible() {
+                    if let Some(first) = c2.suggest.first_child().and_then(|w| w.downcast::<gtk::Button>().ok()) {
+                        first.emit_clicked();
+                        return glib::Propagation::Stop;
+                    }
+                }
+                if crate::data::settings::load().enter_sends {
+                    me.send();
+                    return glib::Propagation::Stop;
+                }
+            }
+            if k == gtk::gdk::Key::Escape && c2.bar.is_visible() {
+                me.cancel_bar(&c2);
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        view.add_controller(key);
+        let me = Rc::downgrade(&self);
+        attach.connect_clicked(move |_| {
+            if let Some(me) = me.upgrade() {
+                me.pick_files();
+            }
+        });
+        let (me, v2) = (Rc::downgrade(&self), view.clone());
+        emoji.connect_clicked(move |b| {
+            let Some(me) = me.upgrade() else { return };
+            let v3 = v2.clone();
+            crate::ui::emoji::pick(&me.win, b.upcast_ref(), me.guild_id.as_deref(), move |e| {
+                let text = match &e.id {
+                    Some(id) => format!("<{}:{}:{id}>", if e.animated { "a" } else { "" }, e.name),
+                    None => e.name.clone(),
+                };
+                v3.buffer().insert_at_cursor(&text);
+                v3.grab_focus();
+            });
+        });
+        // Pasting a picture attaches it.
+        let me = Rc::downgrade(&self);
+        view.connect_paste_clipboard(move |v| {
+            let Some(me) = me.upgrade() else { return };
+            let cb = v.clipboard();
+            if cb.formats().contains_type(gtk::gdk::Texture::static_type()) {
+                v.stop_signal_emission_by_name("paste-clipboard");
+                let me2 = me.clone();
+                cb.read_texture_async(gio::Cancellable::NONE, move |r| {
+                    if let Ok(Some(t)) = r {
+                        let png = t.save_to_png_bytes();
+                        me2.add_file(format!("pasted-{}.png", crate::data::now()), "image/png".into(), png.to_vec());
+                    }
+                });
+            }
+        });
+        root
+    }
+
+    fn typing(&self) {
+        if !crate::data::settings::load().send_typing {
+            return;
+        }
+        let Some(c) = self.composer.borrow().clone() else { return };
+        let now = crate::data::now();
+        if now - c.last_typing.get() < 8 {
+            return;
+        }
+        c.last_typing.set(now);
+        let (id, api) = (self.channel_id.clone(), session::api());
+        crate::rt::rt().spawn(async move {
+            if let Some(api) = api {
+                let _ = api.post(&format!("/channels/{id}/typing"), &json!({})).await;
+            }
+        });
+    }
+
+    fn cancel_bar(&self, c: &Composer) {
+        let was_edit = c.editing.borrow_mut().take().is_some();
+        c.reply.replace(None);
+        c.bar.set_visible(false);
+        if was_edit {
+            c.view.buffer().set_text("");
+        }
+    }
+
+    fn start_reply(self: &Rc<Self>, m: &Message) {
+        let Some(c) = self.composer.borrow().clone() else { return };
+        c.editing.replace(None);
+        c.reply.replace(Some(m.clone()));
+        let name = store::with(|s| s.name(&m.author.id, self.guild_id.as_deref()));
+        c.bar_label.set_label(&f("Replying to {name}", &[("name", &name)]));
+        c.ping.set_visible(m.author.id != session::me());
+        c.ping.set_active(true);
+        c.bar.set_visible(true);
+        c.view.grab_focus();
+    }
+
+    fn start_edit(self: &Rc<Self>, m: &Message) {
+        let Some(c) = self.composer.borrow().clone() else { return };
+        c.reply.replace(None);
+        c.editing.replace(Some(m.clone()));
+        c.bar_label.set_label(t("Editing message"));
+        c.ping.set_visible(false);
+        c.bar.set_visible(true);
+        c.view.buffer().set_text(&m.content);
+        c.view.grab_focus();
+    }
+
+    fn pick_files(self: &Rc<Self>) {
+        crate::data::lock::expect_return();
+        let d = gtk::FileDialog::builder().title(t("Attach files")).modal(true).build();
+        let me = self.clone();
+        d.open_multiple(Some(self.win.widget()), gio::Cancellable::NONE, move |r| {
+            let Ok(list) = r else { return };
+            for i in 0..list.n_items() {
+                let Some(file) = list.item(i).and_downcast::<gio::File>() else { continue };
+                let me = me.clone();
+                crate::rt::spawn_local(async move {
+                    let f2 = file.clone();
+                    let r = crate::rt::thread(move || {
+                        let info = f2.query_info("standard::content-type,standard::display-name,standard::size", gio::FileQueryInfoFlags::NONE, gio::Cancellable::NONE).ok();
+                        let name = info.as_ref().map(|i| i.display_name().to_string()).unwrap_or_else(|| "file".into());
+                        let mime = info.as_ref().and_then(|i| i.content_type()).and_then(|c| gio::content_type_get_mime_type(&c)).map(|m| m.to_string()).unwrap_or_else(|| "application/octet-stream".into());
+                        let bytes = f2.load_contents(gio::Cancellable::NONE).ok().map(|(b, _)| b.to_vec());
+                        (name, mime, bytes)
+                    })
+                    .await;
+                    match r {
+                        (name, mime, Some(bytes)) => me.add_file(name, mime, bytes),
+                        _ => me.win.toast(t("Couldn't read the file")),
+                    }
+                });
+            }
+        });
+    }
+
+    fn add_file(self: &Rc<Self>, name: String, mime: String, bytes: Vec<u8>) {
+        let Some(c) = self.composer.borrow().clone() else { return };
+        let max = session::api().map(|a| a.instance.max_attachment_size).unwrap_or(25 << 20);
+        if bytes.len() as u64 > max {
+            self.win.toast(&f("{name} is bigger than this server allows ({size}).", &[("name", &name), ("size", &crate::ui::util::size(max))]));
+            return;
+        }
+        c.files.borrow_mut().push((name, mime, bytes));
+        self.draw_files(&c);
+    }
+
+    fn draw_files(self: &Rc<Self>, c: &Rc<Composer>) {
+        clear(&c.files_box);
+        let files = c.files.borrow().clone();
+        for (i, (name, mime, bytes)) in files.iter().enumerate() {
+            let chip = hbox(4);
+            chip.add_css_class("file-chip");
+            if mime.starts_with("image/") {
+                if let Ok(t) = gtk::gdk::Texture::from_bytes(&glib::Bytes::from(bytes)) {
+                    let p = gtk::Picture::for_paintable(&t);
+                    p.set_size_request(36, 36);
+                    p.set_content_fit(gtk::ContentFit::Cover);
+                    chip.append(&p);
+                }
+            }
+            chip.append(&gtk::Label::builder().label(name).max_width_chars(14).ellipsize(gtk::pango::EllipsizeMode::Middle).build());
+            let x = gtk::Button::builder().icon_name("window-close-symbolic").css_classes(["flat", "circular"]).build();
+            let (me, c2) = (Rc::downgrade(self), c.clone());
+            x.connect_clicked(move |_| {
+                if i < c2.files.borrow().len() {
+                    c2.files.borrow_mut().remove(i);
+                }
+                if let Some(me) = me.upgrade() {
+                    me.draw_files(&c2);
+                }
+            });
+            chip.append(&x);
+            c.files_box.append(&chip);
+        }
+        c.files_box.set_visible(!files.is_empty());
+        let b = c.view.buffer();
+        c.send.set_sensitive(!files.is_empty() || !b.text(&b.start_iter(), &b.end_iter(), false).trim().is_empty());
+    }
+
+    /// Turns `:name:` of known emoji into the emoji itself (custom ones into their token).
+    fn expand_emoji(&self, text: &str) -> String {
+        let mut out = String::new();
+        let mut rest = text;
+        while let Some(a) = rest.find(':') {
+            out.push_str(&rest[..a]);
+            let after = &rest[a + 1..];
+            match after.find(':') {
+                Some(b) if b > 1 && after[..b].chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') => {
+                    let name = &after[..b];
+                    match crate::ui::emoji::lookup(name, self.guild_id.as_deref()) {
+                        Some(e) => {
+                            out.push_str(&match &e.id {
+                                Some(id) => format!("<{}:{}:{id}>", if e.animated { "a" } else { "" }, e.name),
+                                None => e.name.clone(),
+                            });
+                            rest = &after[b + 1..];
+                        }
+                        None => {
+                            out.push(':');
+                            rest = after;
+                        }
+                    }
+                }
+                _ => {
+                    out.push(':');
+                    rest = after;
+                }
+            }
+        }
+        out.push_str(rest);
+        out
+    }
+
+    fn send(self: &Rc<Self>) {
+        let Some(c) = self.composer.borrow().clone() else { return };
+        let b = c.view.buffer();
+        let raw = b.text(&b.start_iter(), &b.end_iter(), false).to_string();
+        let text = self.expand_emoji(raw.trim_end());
+        let files = std::mem::take(&mut *c.files.borrow_mut());
+        if text.trim().is_empty() && files.is_empty() {
+            return;
+        }
+        let limit = session::api().map(|a| a.instance.max_message_length).unwrap_or(2000) as usize;
+        if text.chars().count() > limit {
+            self.win.toast(&f("Messages can be at most {n} characters here.", &[("n", &limit)]));
+            c.files.replace(files);
+            return;
+        }
+        // An edit.
+        if let Some(m) = c.editing.borrow_mut().take() {
+            c.bar.set_visible(false);
+            b.set_text("");
+            let (w, path) = (self.win.clone(), format!("/channels/{}/messages/{}", m.channel_id, m.id));
+            crate::rt::spawn_local(async move {
+                let r = session::call(move |a| async move { a.patch(&path, &json!({"content": text})).await }).await;
+                if let Err(e) = r {
+                    w.toast(&e.text());
+                }
+            });
+            return;
+        }
+        let nonce = format!("{}", (crate::data::now() as u64) << 22 | (rand::random::<u32>() as u64 & 0x3FFFFF));
+        let mut body = json!({"content": text, "nonce": nonce});
+        let reply = c.reply.borrow_mut().take();
+        if let Some(r) = &reply {
+            body["message_reference"] = json!({"message_id": r.id, "channel_id": r.channel_id});
+            if !c.reply_ping.get() {
+                body["allowed_mentions"] = json!({"parse": ["users", "roles", "everyone"], "replied_user": false});
+            }
+        }
+        c.bar.set_visible(false);
+        b.set_text("");
+        self.draw_files(&c);
+        // The local copy until the server confirms.
+        let me_user = store::with(|s| s.me.clone());
+        let local = Message {
+            id: nonce.clone(),
+            channel_id: self.channel_id.clone(),
+            author: me_user,
+            kind: if reply.is_some() { mtype::REPLY } else { mtype::DEFAULT },
+            content: text.clone(),
+            timestamp: glib::DateTime::now_utc().ok().and_then(|d| d.format_iso8601().ok()).map(|s| s.to_string()).unwrap_or_default(),
+            referenced_message: reply.map(Box::new),
+            attachments: files.iter().enumerate().map(|(i, (n, m, b))| crate::api::types::Attachment { id: i.to_string(), filename: n.clone(), content_type: Some(m.clone()), size: b.len() as u64, url: Some(String::new()), expired: true, ..Default::default() }).collect(),
+            ..Default::default()
+        };
+        self.pending.borrow_mut().push((nonce.clone(), local));
+        self.clone().render_all();
+        self.clone().scroll_to_bottom();
+        let path = format!("/channels/{}/messages", self.channel_id);
+        let me = self.clone();
+        crate::rt::spawn_local(async move {
+            let r = if files.is_empty() {
+                session::call(move |a| async move { a.post(&path, &body).await }).await
+            } else {
+                let mut payload = body;
+                payload["attachments"] = json!(files.iter().enumerate().map(|(i, (n, _, _))| json!({"id": i, "filename": n})).collect::<Vec<_>>());
+                session::call(move |a| async move { a.request(reqwest::Method::POST, &path, crate::api::Body::Multipart(payload, files), &[]).await }).await
+            };
+            match r {
+                Ok(v) => {
+                    // Usually the Gateway's copy arrived first; if not, this is it.
+                    if let Ok(m) = serde_json::from_value::<Message>(v) {
+                        let mut d = serde_json::to_value(&m).unwrap_or(Value::Null);
+                        d["nonce"] = json!(nonce);
+                        me.on_event("MESSAGE_CREATE", &d);
+                    }
+                }
+                Err(e) => {
+                    me.pending.borrow_mut().retain(|(k, _)| *k != nonce);
+                    me.clone().render_all();
+                    me.win.toast(&e.text());
+                    if let Some(c) = me.composer.borrow().as_ref() {
+                        let b = c.view.buffer();
+                        if b.char_count() == 0 {
+                            b.set_text(&text);
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- autocomplete
+
+    fn autocomplete(self: &Rc<Self>, c: &Rc<Composer>) {
+        let b = c.view.buffer();
+        let cursor = b.iter_at_mark(&b.get_insert());
+        let mut start = cursor;
+        // The word before the cursor.
+        while start.backward_char() {
+            let ch = start.char();
+            if ch.is_whitespace() {
+                start.forward_char();
+                break;
+            }
+        }
+        let word = b.text(&start, &cursor, false).to_string();
+        clear(&c.suggest);
+        let mut items: Vec<(gtk::Widget, String)> = vec![];
+        if let Some(q) = word.strip_prefix('@') {
+            let q = q.to_lowercase();
+            let mut found: Vec<(String, String)> = store::with(|s| {
+                let mut v: Vec<(String, String)> = vec![];
+                let ids: Vec<String> = match &self.guild_id {
+                    Some(g) => s.guilds.get(g).map(|g| g.members.keys().cloned().collect()).unwrap_or_default(),
+                    None => s.channel(&self.channel_id).map(|c| c.recipients.iter().map(|u| u.id.clone()).collect()).unwrap_or_default(),
+                };
+                for id in ids {
+                    let name = s.name(&id, self.guild_id.as_deref());
+                    let user = s.user(&id).map(|u| u.username.to_lowercase()).unwrap_or_default();
+                    if name.to_lowercase().contains(&q) || user.contains(&q) {
+                        v.push((id, name));
+                    }
+                }
+                v.sort_by_key(|(_, n)| (!n.to_lowercase().starts_with(&q), n.to_lowercase()));
+                v
+            });
+            found.truncate(6);
+            for (id, name) in found {
+                let r = hbox(8);
+                r.append(&crate::ui::images::user_avatar(&id, self.guild_id.as_deref(), 24));
+                r.append(&gtk::Label::new(Some(&name)));
+                items.push((r.upcast(), format!("<@{id}> ")));
+            }
+            if let Some(g) = &self.guild_id {
+                if store::with(|s| s.can(&self.channel_id, perm::MENTION_EVERYONE)) {
+                    for w in ["everyone", "here"] {
+                        if w.starts_with(&q) {
+                            items.push((gtk::Label::new(Some(&format!("@{w}"))).upcast(), format!("@{w} ")));
+                        }
+                    }
+                }
+                let roles: Vec<(String, String)> = store::with(|s| s.guilds.get(g).map(|g| g.roles.iter().filter(|r| r.mentionable && r.id != g.props.id && r.name.to_lowercase().contains(&q)).map(|r| (r.id.clone(), r.name.clone())).take(3).collect()).unwrap_or_default());
+                for (id, name) in roles {
+                    items.push((gtk::Label::new(Some(&format!("@{name}"))).upcast(), format!("<@&{id}> ")));
+                }
+                // Ask the Gateway for members FluxCtrl hasn't seen.
+                if q.len() >= 2 {
+                    if let Some(gw) = session::current().and_then(|s| s.gateway()) {
+                        gw.request_members(g, &q, &[], "ac");
+                    }
+                }
+            }
+        } else if let Some(q) = word.strip_prefix('#').filter(|_| self.guild_id.is_some()) {
+            let q = q.to_lowercase();
+            let g = self.guild_id.clone().unwrap_or_default();
+            let chans: Vec<(String, String)> = store::with(|s| s.guild_layout(&g).into_iter().flat_map(|(_, v)| v).filter(|c| c.has_messages() && c.name.as_deref().unwrap_or_default().to_lowercase().contains(&q)).map(|c| (c.id.clone(), c.name.clone().unwrap_or_default())).take(6).collect());
+            for (id, name) in chans {
+                items.push((gtk::Label::new(Some(&format!("#{name}"))).upcast(), format!("<#{id}> ")));
+            }
+        } else if let Some(q) = word.strip_prefix(':').filter(|q| q.chars().count() >= 2 && !q.contains(':')) {
+            for e in crate::ui::emoji::search(q, self.guild_id.as_deref(), 8) {
+                let r = hbox(8);
+                match &e.id {
+                    Some(id) => r.append(&crate::ui::images::emoji_image(id, 22)),
+                    None => r.append(&gtk::Label::builder().label(&e.name).css_classes(["suggest-emoji"]).build()),
+                }
+                let shown = if e.id.is_some() { format!(":{}:", e.name) } else { format!(":{}:", crate::ui::emoji::short_name(&e.name)) };
+                r.append(&gtk::Label::new(Some(&shown)));
+                let insert = match &e.id {
+                    Some(id) => format!("<{}:{}:{id}> ", if e.animated { "a" } else { "" }, e.name),
+                    None => e.name.clone(),
+                };
+                items.push((r.upcast(), insert));
+            }
+        }
+        for (w, insert) in items {
+            let btn = gtk::Button::builder().child(&w).css_classes(["flat", "suggestion"]).build();
+            let (v, sm, em, ins) = (c.view.clone(), b.create_mark(None, &start, true), b.create_mark(None, &cursor, false), insert);
+            btn.connect_clicked(move |_| {
+                let buf = v.buffer();
+                let mut s = buf.iter_at_mark(&sm);
+                let mut e = buf.iter_at_mark(&em);
+                buf.delete(&mut s, &mut e);
+                buf.insert(&mut s, &ins);
+                buf.delete_mark(&sm);
+                buf.delete_mark(&em);
+                v.grab_focus();
+            });
+            c.suggest.append(&btn);
+        }
+        c.suggest.set_visible(c.suggest.first_child().is_some());
+    }
+}
+
+/// "Online", "Away", "Do not disturb", "Offline"
+pub fn status_text(s: &str) -> String {
+    match s {
+        "online" => t("Online"),
+        "idle" => t("Away"),
+        "dnd" => t("Do not disturb"),
+        _ => t("Offline"),
+    }
+    .to_string()
+}
+
+/// A poll: the question, its answers with bars, your votes, tap to vote.
+pub fn poll_widget(_host: &Rc<dyn Host>, m: &Message) -> gtk::Widget {
+    let p = m.poll.clone().unwrap_or_default();
+    let card = vbox(6);
+    card.add_css_class("poll");
+    card.append(&gtk::Label::builder().label(p["question"]["text"].as_str().unwrap_or_default()).xalign(0.0).wrap(true).css_classes(["poll-question"]).build());
+    let results = &p["results"];
+    let total = results["total_votes"].as_i64().unwrap_or(0);
+    let finalized = results["is_finalized"].as_bool().unwrap_or(false);
+    let multi = p["allow_multiselect"].as_bool().unwrap_or(false);
+    let mine: Vec<i64> = results["answer_counts"].as_array().into_iter().flatten().filter(|c| c["me_voted"].as_bool() == Some(true)).filter_map(|c| c["id"].as_i64()).chain(results["me_answer_ids"].as_array().into_iter().flatten().filter_map(|x| x.as_i64())).collect();
+    for a in p["answers"].as_array().into_iter().flatten() {
+        let id = a["answer_id"].as_i64().unwrap_or(0);
+        let text = format!("{} {}", a["poll_media"]["emoji"]["name"].as_str().unwrap_or_default(), a["poll_media"]["text"].as_str().unwrap_or_default()).trim().to_string();
+        let count = results["answer_counts"].as_array().into_iter().flatten().find(|c| c["id"].as_i64() == Some(id)).and_then(|c| c["count"].as_i64()).unwrap_or(0);
+        let row = vbox(2);
+        let top = hbox(6);
+        if mine.contains(&id) {
+            top.append(&icon("object-select-symbolic", 14, &["accent-icon"]));
+        }
+        top.append(&gtk::Label::builder().label(&text).xalign(0.0).hexpand(true).wrap(true).build());
+        top.append(&gtk::Label::builder().label(count.to_string()).css_classes(["msg-time"]).build());
+        row.append(&top);
+        let bar = gtk::ProgressBar::builder().fraction(if total > 0 { count as f64 / total as f64 } else { 0.0 }).build();
+        row.append(&bar);
+        let b = gtk::Button::builder().child(&row).css_classes(["flat", "poll-answer"]).sensitive(!finalized).build();
+        let (cid, mid, mine2) = (m.channel_id.clone(), m.id.clone(), mine.clone());
+        b.connect_clicked(move |_| {
+            let mut votes = if multi { mine2.clone() } else { vec![] };
+            if mine2.contains(&id) {
+                votes.retain(|x| *x != id);
+            } else {
+                votes.push(id);
+            }
+            let path = format!("/channels/{cid}/polls/{mid}/answers/@me");
+            crate::rt::spawn_local(async move {
+                let r = session::call(move |a| async move { a.put(&path, Some(json!({"answer_ids": votes}))).await }).await;
+                if let (Err(e), Some(w)) = (r, Window::current()) {
+                    w.toast(&e.text());
+                }
+            });
+        });
+        card.append(&b);
+    }
+    let foot = if finalized { f("{n} votes · final results", &[("n", &total)]) } else { plural(total, "{n} vote", "{n} votes", &[]) };
+    card.append(&gtk::Label::builder().label(&foot).xalign(0.0).css_classes(["msg-time"]).build());
+    card.upcast()
+}
+
+/// The open chats (for the call screen and notifications).
+pub fn is_open(channel_id: &str) -> bool {
+    OPEN.with(|o| o.borrow().iter().filter_map(|w| w.upgrade()).any(|c| c.channel_id == channel_id))
+}
+
+/// Opens a channel at one message (a mention, a pin, a search result).
+pub fn open_at(win: &Window, channel_id: &str, message_id: &str) {
+    open(win, channel_id, false);
+    let (cid, mid) = (channel_id.to_string(), message_id.to_string());
+    let tries = Cell::new(0);
+    glib::timeout_add_local(std::time::Duration::from_millis(300), move || {
+        tries.set(tries.get() + 1);
+        let chat = OPEN.with(|o| o.borrow().iter().filter_map(|w| w.upgrade()).find(|c| c.channel_id == cid));
+        match chat {
+            Some(c) if !c.loading.get() => {
+                c.jump_to(&mid);
+                glib::ControlFlow::Break
+            }
+            _ if tries.get() > 20 => glib::ControlFlow::Break,
+            _ => glib::ControlFlow::Continue,
+        }
+    });
+}

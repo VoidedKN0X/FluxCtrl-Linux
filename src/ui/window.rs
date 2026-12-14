@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! The window: navigation, toasts, the app lock, signing in, and what a notification or the command
+//! line asked for.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use adw::prelude::*;
+use gtk::glib;
+
+use crate::data::lock;
+
+/// Something to do once FluxCtrl is unlocked and signed in.
+#[derive(Clone, Debug)]
+pub enum Pending {
+    /// A channel (a tapped notification).
+    Channel(String),
+    /// A channel with the keyboard ready (Reply on a notification).
+    Reply(String),
+    /// A tab ("chats", "communities", "inbox").
+    Tab(String),
+    /// Answer the call ringing in a channel.
+    Answer(String),
+    /// An invite link or code.
+    Invite(String),
+}
+
+#[derive(Clone)]
+pub struct Window(Rc<Inner>);
+
+struct Inner {
+    win: adw::ApplicationWindow,
+    nav: adw::NavigationView,
+    toasts: adw::ToastOverlay,
+    pending: RefCell<Vec<Pending>>,
+}
+
+thread_local! {
+    static CURRENT: RefCell<Option<Window>> = const { RefCell::new(None) };
+}
+
+impl Window {
+    pub fn new(app: &adw::Application) -> Self {
+        let nav = adw::NavigationView::new();
+        let toasts = adw::ToastOverlay::new();
+        toasts.set_child(Some(&nav));
+        let win = adw::ApplicationWindow::builder().application(app).title("FluxCtrl").default_width(400).default_height(800).width_request(360).height_request(294).content(&toasts).build();
+        if crate::test_mode() {
+            win.set_title(Some("FluxCtrl (test)"));
+        }
+        win.connect_close_request(|_| {
+            lock::left_app();
+            if let Some(s) = crate::session::current() {
+                s.set_viewing(None);
+            }
+            CURRENT.with(|c| c.replace(None));
+            crate::window_closed();
+            glib::Propagation::Proceed
+        });
+        win.connect_is_active_notify(|w| {
+            let Some(me) = Window::current() else { return };
+            if !w.is_active() {
+                lock::left_app();
+            } else {
+                if lock::needs_unlock() {
+                    me.show_lock();
+                }
+                // Back in the window: the channel on screen is read now.
+                if let Some(s) = crate::session::current() {
+                    if let Some(c) = s.viewing() {
+                        s.ack(&c);
+                    }
+                }
+            }
+        });
+        let this = Self(Rc::new(Inner { win, nav, toasts, pending: RefCell::new(vec![]) }));
+        CURRENT.with(|c| c.replace(Some(this.clone())));
+        this.snapshots();
+        this
+    }
+
+    /// Development aid: FLUXCTRL_SNAPSHOT="file.png:ms;…" saves what the window shows at those times
+    /// (rendered by FluxCtrl itself, so it works on any display backend).
+    fn snapshots(&self) {
+        let Ok(spec) = std::env::var("FLUXCTRL_SNAPSHOT") else { return };
+        for part in spec.split(';') {
+            let Some((file, ms)) = part.rsplit_once(':') else { continue };
+            let Ok(ms) = ms.parse::<u64>() else { continue };
+            let (win, file) = (self.0.win.clone(), file.to_string());
+            glib::timeout_add_local_once(std::time::Duration::from_millis(ms), move || {
+                let paintable = gtk::WidgetPaintable::new(Some(&win));
+                let (w, h) = (win.width().max(1), win.height().max(1));
+                let snap = gtk::Snapshot::new();
+                paintable.snapshot(&snap, w as f64, h as f64);
+                let Some(node) = snap.to_node() else { return };
+                let r = gtk::gsk::CairoRenderer::new();
+                if r.realize(None::<&gtk::gdk::Surface>).is_err() {
+                    return;
+                }
+                let tex = r.render_texture(&node, None);
+                let _ = tex.save_to_png(&file);
+                r.unrealize();
+                eprintln!("snapshot: {file}");
+            });
+        }
+    }
+
+    pub fn current() -> Option<Window> {
+        CURRENT.with(|c| c.borrow().clone())
+    }
+    pub fn present(&self) {
+        self.0.win.present();
+    }
+    pub fn widget(&self) -> &adw::ApplicationWindow {
+        &self.0.win
+    }
+    pub fn nav(&self) -> &adw::NavigationView {
+        &self.0.nav
+    }
+    pub fn push(&self, p: &adw::NavigationPage) {
+        self.0.nav.push(p);
+    }
+    pub fn pop(&self) {
+        self.0.nav.pop();
+    }
+    pub fn toast(&self, t: &str) {
+        let toast = adw::Toast::new(&glib::markup_escape_text(t));
+        toast.set_timeout(4);
+        self.0.toasts.add_toast(toast);
+    }
+
+    pub fn start(&self) {
+        if lock::needs_unlock() {
+            lock::lock();
+        }
+        self.show_main();
+        if lock::enabled() && lock::is_locked() {
+            self.show_lock();
+        }
+    }
+
+    /// Home when signed in, otherwise the sign-in screens.
+    pub fn show_main(&self) {
+        if crate::session::current().is_some() {
+            self.0.nav.replace(&[crate::ui::home::page(self)]);
+            self.run_pending();
+        } else {
+            self.0.nav.replace(&[crate::ui::login::page(self)]);
+        }
+    }
+
+    pub fn show_lock(&self) {
+        if self.0.nav.visible_page().and_then(|p| p.tag()).as_deref() == Some("lock") {
+            return;
+        }
+        lock::lock();
+        crate::events::emit(&crate::events::Event::Lock);
+        let mut dialog = self.0.win.visible_dialog();
+        while let Some(d) = dialog {
+            d.force_close();
+            dialog = self.0.win.visible_dialog();
+        }
+        // Chats on screen go.
+        if let Some(h) = self.0.nav.find_page("home") {
+            self.0.nav.pop_to_page(&h);
+        }
+        if let Some(s) = crate::session::current() {
+            s.set_viewing(None);
+        }
+        crate::ui::lock::lock_screen(self);
+    }
+
+    pub fn unlocked(&self) {
+        crate::events::emit(&crate::events::Event::Lock);
+        self.run_pending();
+    }
+
+    pub fn queue(&self, p: Pending) {
+        self.0.pending.borrow_mut().push(p);
+    }
+
+    pub fn open(&self, p: Pending) {
+        self.0.pending.borrow_mut().push(p);
+        self.run_pending();
+    }
+
+    fn to_home(&self) {
+        if let Some(h) = self.0.nav.find_page("home") {
+            self.0.nav.pop_to_page(&h);
+        }
+    }
+
+    fn run_pending(&self) {
+        if lock::enabled() && lock::is_locked() || crate::session::current().is_none() {
+            return;
+        }
+        let list = std::mem::take(&mut *self.0.pending.borrow_mut());
+        for p in list {
+            match p {
+                Pending::Channel(id) => {
+                    self.to_home();
+                    crate::ui::chat::open(self, &id, false);
+                }
+                Pending::Reply(id) => {
+                    self.to_home();
+                    crate::ui::chat::open(self, &id, true);
+                }
+                Pending::Tab(name) => {
+                    self.to_home();
+                    crate::ui::home::select_tab(&name);
+                }
+                Pending::Answer(id) => {
+                    self.to_home();
+                    crate::ui::chat::open(self, &id, false);
+                    crate::ui::call::join(self, &id);
+                }
+                Pending::Invite(code) => crate::ui::guilds::invite(self, &code),
+            }
+        }
+    }
+}

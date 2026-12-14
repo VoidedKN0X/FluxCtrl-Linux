@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/com/vknxworks/FluxCtrl">
+    <file alias="style.css">style.css</file>
+    <file alias="icons/scalable/actions/fluxctrl-at-symbolic.svg">icons/scalable/actions/fluxctrl-at-symbolic.svg</file>
+    <file alias="icons/scalable/actions/fluxctrl-backspace-symbolic.svg">icons/scalable/actions/fluxctrl-backspace-symbolic.svg</file>
+    <file alias="icons/scalable/actions/fluxctrl-bell-symbolic.svg">icons/scalable/actions/fluxctrl-bell-symbolic.svg</file>
+    <file alias="icons/scalable/actions/fluxctrl-bug-symbolic.svg">icons/scalable/actions/fluxctrl-bug-symbolic.svg</file>
+    <file alias="icons/scalable/actions/fluxctrl-chat-symbolic.svg">icons/scalable/actions/fluxctrl-chat-symbolic.svg</file>
+    <file alias="icons/scalable/actions/fluxctrl-code-symbolic.svg">icons/scalable/actions/fluxctrl-code-symbolic.svg</file>
+    <file alias="icons/scalable/actions/fluxctrl-crown-symbolic.svg">icons/scalable/actions/fluxctrl-crown-symbolic.svg</file>
+    <file alias="icons/scalable/actions/fluxctrl-forum-symbolic.svg">icons/scalable/actions/fluxctrl-forum-symbolic.svg</file>
+    <file alias="icons/scalable/actions/fluxctrl-friends-symbolic.svg">icons/scalable/actions/fluxctrl-friends-symbolic.svg</file>
+    <file alias="icons/scalable/actions/fluxctrl-gavel-symbolic.svg">icons/scalable/actions/fluxctrl-gavel-symbolic.svg</file>
+    <file alias="icons/scalable/actions/fluxctrl-groups-symbolic.svg">icons/scalable/actions/fluxctrl-groups-symbolic.svg</file>
+    <file alias="icons/scalable/actions/fluxctrl-hash-symbolic.svg">icons/scalable/actions/fluxctrl-hash-symbolic.svg</file>
+    <file alias="icons/scalable/actions/fluxctrl-heart-symbolic.svg">icons/scalable/actions/fluxctrl-heart-symbolic.svg</file>
+    <file alias="icons/scalable/actions/fluxctrl-home-symbolic.svg">icons/scalable/actions/fluxctrl-home-symbolic.svg</file>
+    <file alias="icons/scalable/actions/fluxctrl-inbox-symbolic.svg">icons/scalable/actions/fluxctrl-inbox-symbolic.svg</file>
+    <file alias="icons/scalable/actions/fluxctrl-link-symbolic.svg">icons/scalable/actions/fluxctrl-link-symbolic.svg</file>
+    <file alias="icons/scalable/actions/fluxctrl-megaphone-symbolic.svg">icons/scalable/actions/fluxctrl-megaphone-symbolic.svg</file>
+    <file alias="icons/scalable/actions/fluxctrl-reply-symbolic.svg">icons/scalable/actions/fluxctrl-reply-symbolic.svg</file>
+    <file alias="icons/scalable/actions/fluxctrl-smile-symbolic.svg">icons/scalable/actions/fluxctrl-smile-symbolic.svg</file>
+    <file alias="icons/scalable/actions/fluxctrl-thread-symbolic.svg">icons/scalable/actions/fluxctrl-thread-symbolic.svg</file>
+    <file alias="icons/scalable/actions/fluxctrl-tune-symbolic.svg">icons/scalable/actions/fluxctrl-tune-symbolic.svg</file>
+    <file alias="icons/scalable/actions/fluxctrl-voice-symbolic.svg">icons/scalable/actions/fluxctrl-voice-symbolic.svg</file>
+    <file alias="icons/scalable/actions/tag-symbolic.svg">icons/scalable/actions/tag-symbolic.svg</file>
+  </gresource>
+</gresources>
