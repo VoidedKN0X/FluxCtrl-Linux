@@ -47,23 +47,38 @@ fn attrs(kind: &str) -> HashMap<&'static str, String> {
     HashMap::from([("application", crate::app_id().to_string()), ("kind", kind.to_string())])
 }
 
+/// A keyring that doesn't answer gives up after this (the same as no keyring), never hangs.
+const KR_WAIT: std::time::Duration = std::time::Duration::from_secs(15);
+
 async fn kr_get(kind: &str) -> Option<Vec<u8>> {
-    let kr = oo7::Keyring::new().await.ok()?;
-    kr.unlock().await.ok();
-    let items = kr.search_items(&attrs(kind)).await.ok()?;
-    Some(items.first()?.secret().await.ok()?.to_vec())
+    tokio::time::timeout(KR_WAIT, async {
+        let kr = oo7::Keyring::new().await.ok()?;
+        kr.unlock().await.ok();
+        let items = kr.search_items(&attrs(kind)).await.ok()?;
+        Some(items.first()?.secret().await.ok()?.to_vec())
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 async fn kr_put(kind: &str, label: &str, value: Vec<u8>) -> bool {
-    let Ok(kr) = oo7::Keyring::new().await else { return false };
-    kr.unlock().await.ok();
-    kr.create_item(label, &attrs(kind), value, true).await.is_ok()
+    tokio::time::timeout(KR_WAIT, async {
+        let Ok(kr) = oo7::Keyring::new().await else { return false };
+        kr.unlock().await.ok();
+        kr.create_item(label, &attrs(kind), value, true).await.is_ok()
+    })
+    .await
+    .unwrap_or(false)
 }
 
 async fn kr_delete(kind: &str) {
-    if let Ok(kr) = oo7::Keyring::new().await {
-        let _ = kr.delete(&attrs(kind)).await;
-    }
+    let _ = tokio::time::timeout(KR_WAIT, async {
+        if let Ok(kr) = oo7::Keyring::new().await {
+            let _ = kr.delete(&attrs(kind)).await;
+        }
+    })
+    .await;
 }
 
 fn aes_seal(key: &[u8; 32], plain: &[u8]) -> Vec<u8> {
