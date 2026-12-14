@@ -126,7 +126,7 @@ temporary folders. `FLUXCTRL_LOGIN="<server> <login> <password>"` signs a test i
 `FLUXCTRL_TAB=chats|communities|inbox`, `FLUXCTRL_PAGE=` steps separated by `;` (`you`, `settings`,
 `settings:end`, `friends`, `newdm`, `join`, `emoji`, `guild:<id>`, `chat:<id>`, `members:<guild>`,
 `profile:<user>`, `pins:<channel>`, `threads:<channel>`, `search:<guild>`, `notif:<guild>`,
-`chansheet:<channel>`, `send:<channel>:<text>`, `menu:<channel>`, `lockon`, `lockoff`,
+`chansheet:<channel>`, `send:<channel>:<text>`, `menu:<channel>`, `react:<channel>:<emoji>`, `upload:<channel>:<file>`, `edit:<channel>:<text>`, `delete:<channel>`, `lockon`, `lockoff`,
 `lockchange`), `FLUXCTRL_THEME`, `FLUXCTRL_PIN`, `FLUXCTRL_SNAPSHOT="file.png:ms;…"` (the window drawn
 by FluxCtrl itself, on any display backend), `FLUXCTRL_CALL_DEBUG=1` (WebKit's inspector in the call
 window). `fluxctrl --test-forget-keys` removes a test instance's keyring items.

@@ -121,9 +121,12 @@ fn main() -> glib::ExitCode {
         });
         // The page never navigates anywhere.
         view.connect_decide_policy(|_, decision, kind| {
+            if kind == webkit6::PolicyDecisionType::Response {
+                return false;
+            }
             if kind == webkit6::PolicyDecisionType::NavigationAction {
                 if let Some(nav) = decision.downcast_ref::<webkit6::NavigationPolicyDecision>() {
-                    let uri = nav.navigation_action().and_then(|mut a| a.request()).and_then(|r| r.uri()).map(|u| u.to_string()).unwrap_or_default();
+                    let uri = nav.navigation_action().and_then(|a| a.request()).and_then(|r| r.uri()).map(|u| u.to_string()).unwrap_or_default();
                     if uri.starts_with(&format!("{SCHEME}:")) {
                         return false;
                     }
@@ -183,6 +186,13 @@ fn main() -> glib::ExitCode {
             out(serde_json::json!({"ev": "left"}));
             glib::Propagation::Proceed
         });
+        if std::env::var_os("FLUXCTRL_CALL_DEBUG").is_some() {
+            view.connect_load_changed(|v, e| eprintln!("call: load {e:?} {:?}", v.uri()));
+            view.connect_load_failed(|_, _, uri, err| {
+                eprintln!("call: load failed {uri}: {err}");
+                false
+            });
+        }
         view.load_uri(&format!("{SCHEME}://app/index.html"));
         win.present();
     });

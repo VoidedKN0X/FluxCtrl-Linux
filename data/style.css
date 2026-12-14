@@ -163,7 +163,7 @@ headerbar.ctrl-backbar .square-button image { -gtk-icon-size: 20px; }
 .card-button { padding: 0; border-radius: 22px; }
 
 /* A channel: messages (cozy layout: picture, name, time, text). */
-.msg-list { padding: 6px 0 12px 0; }
+.msg-list { padding: 6px 0 28px 0; }
 .msg-row { padding: 2px 16px 2px 12px; }
 .msg-row.first { padding-top: 10px; }
 .msg-row.pending { opacity: 0.55; }

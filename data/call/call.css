@@ -1,4 +1,5 @@
 /* FluxCtrl's call window, in the Ctrl Tonal look (dark tones of the app's green). */
+[hidden] { display: none !important; }
 :root { --bg: #0b100d; --surface: #141c17; --raised: #1b241e; --text: #e8efe9; --muted: #a9b5ac; --accent: #4ade80; --danger: #fb7185; }
 body.light { --bg: #f6fbf7; --surface: #e8f1ea; --raised: #dce8df; --text: #121a14; --muted: #4f5d53; --accent: #15803d; --danger: #d12b4a; }
 * { box-sizing: border-box; }

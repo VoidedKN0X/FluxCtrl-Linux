@@ -534,13 +534,13 @@ impl Chat {
 
     fn scroll_to_bottom(self: Rc<Self>) {
         self.stick.set(true);
-        // Twice: pictures change the height as they arrive.
-        for ms in [30u64, 300] {
+        // A few times: rows and pictures settle their height over the next frames.
+        for ms in [30u64, 150, 400, 900] {
             let me = self.clone();
             glib::timeout_add_local_once(std::time::Duration::from_millis(ms), move || {
                 let adj = me.scroll.vadjustment();
                 adj.set_value(adj.upper());
-                if ms == 300 {
+                if ms == 400 {
                     me.mark_read();
                 }
             });
@@ -1539,5 +1539,49 @@ pub fn test_menu(channel_id: &str) {
                 c.clone().message_menu(&w, &m);
             }
         }
+    }
+}
+
+/// Test runs (FLUXCTRL_PAGE=react:/upload:/edit:/delete:<channel>…): the message actions on a live
+/// server without tapping.
+pub fn test_action(kind: &str, channel_id: &str, arg: &str) {
+    let chat = OPEN.with(|o| o.borrow().iter().filter_map(|w| w.upgrade()).find(|c| c.channel_id == channel_id));
+    let Some(c) = chat else { return };
+    let me = session::me();
+    let newest = c.msgs.borrow().iter().rev().find(|m| !m.is_system()).cloned();
+    let mine = c.msgs.borrow().iter().rev().find(|m| m.author.id == me && !m.is_system()).cloned();
+    match kind {
+        "react" => {
+            if let Some(m) = newest {
+                react(&c.win, &m.channel_id, &m.id, &Emoji { name: arg.to_string(), ..Default::default() }, true);
+            }
+        }
+        "upload" => {
+            if let Ok(bytes) = std::fs::read(arg) {
+                let name = std::path::Path::new(arg).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
+                c.add_file(name, if arg.ends_with(".png") { "image/png".into() } else { "application/octet-stream".into() }, bytes);
+                c.send();
+            }
+        }
+        "edit" => {
+            if let Some(m) = mine {
+                c.start_edit(&m);
+                if let Some(comp) = c.composer.borrow().clone() {
+                    comp.view.buffer().set_text(arg);
+                }
+                c.send();
+            }
+        }
+        "delete" => {
+            if let Some(m) = mine {
+                let (w, path) = (c.win.clone(), format!("/channels/{}/messages/{}", m.channel_id, m.id));
+                crate::rt::spawn_local(async move {
+                    if let Err(e) = session::call(move |a| async move { a.delete(&path).await }).await {
+                        w.toast(&e.text());
+                    }
+                });
+            }
+        }
+        _ => {}
     }
 }

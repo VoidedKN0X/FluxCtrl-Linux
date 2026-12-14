@@ -60,6 +60,11 @@ pub fn open_named(w: &Window, name: &str) {
             }
         }
         n if n.starts_with("menu:") => crate::ui::chat::test_menu(&n[5..]),
+        n if ["react:", "upload:", "edit:", "delete:"].iter().any(|p| n.starts_with(p)) => {
+            let (kind, rest) = n.split_once(':').unwrap_or_default();
+            let (c, arg) = rest.split_once(':').unwrap_or((rest, ""));
+            crate::ui::chat::test_action(kind, c, arg);
+        }
         n if n.starts_with("chansheet:") => {
             if let Some(c) = store::with(|s| s.channel(&n[10..]).cloned()) {
                 crate::ui::notif::channel_sheet(w, &c);

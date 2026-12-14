@@ -4,6 +4,8 @@
 // microphone (and camera when turned on). It talks to its window through window.fluxctrl (set by the
 // window) and window.webkit.messageHandlers.flux.
 'use strict';
+window.addEventListener('error', (e) => { try { window.webkit.messageHandlers.flux.postMessage(JSON.stringify({ ev: 'error', msg: 'page: ' + e.message + ' @' + e.filename + ':' + e.lineno })); } catch (x) {} });
+window.addEventListener('unhandledrejection', (e) => { try { window.webkit.messageHandlers.flux.postMessage(JSON.stringify({ ev: 'error', msg: 'page: ' + (e.reason && e.reason.message || e.reason) })); } catch (x) {} });
 const LK = window.LivekitClient;
 const T = {
   en: { connecting: 'Connecting…', connected: 'Connected', reconnecting: 'Reconnecting…', you: 'You', alone: 'Waiting for others to join', e2ee: 'This call encrypts its media; this phone may not be able to.', failed: 'Couldn’t connect: ' },
