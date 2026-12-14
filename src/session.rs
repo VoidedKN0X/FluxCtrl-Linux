@@ -123,8 +123,38 @@ pub fn start(account: Account, token: String, background: bool) -> Rc<Session> {
     CURRENT.with(|c| c.replace(Some(s.clone())));
     s.connect(token, background);
     crate::notify::push_start(&s);
+    watch_network();
     events::emit(&Event::Session);
     s
+}
+
+/// The phone woke from suspend or the network came back: reconnect at once instead of waiting out
+/// the back-off (logind's PrepareForSleep, NetworkManager's StateChanged).
+#[allow(deprecated)]
+fn watch_network() {
+    thread_local! {
+        static WATCHING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    if WATCHING.with(|w| w.replace(true)) {
+        return;
+    }
+    let Ok(bus) = gtk::gio::bus_get_sync(gtk::gio::BusType::System, gtk::gio::Cancellable::NONE) else { return };
+    let kick = || {
+        if let Some(gw) = current().and_then(|s| s.gateway()) {
+            gw.reconnect();
+        }
+    };
+    bus.signal_subscribe(Some("org.freedesktop.login1"), Some("org.freedesktop.login1.Manager"), Some("PrepareForSleep"), Some("/org/freedesktop/login1"), None, gtk::gio::DBusSignalFlags::NONE, move |_, _, _, _, _, args| {
+        if args.child_value(0).get::<bool>() == Some(false) {
+            kick();
+        }
+    });
+    bus.signal_subscribe(Some("org.freedesktop.NetworkManager"), Some("org.freedesktop.NetworkManager"), Some("StateChanged"), Some("/org/freedesktop/NetworkManager"), None, gtk::gio::DBusSignalFlags::NONE, move |_, _, _, _, _, args| {
+        // 70: connected to the internet.
+        if args.child_value(0).get::<u32>() == Some(70) {
+            kick();
+        }
+    });
 }
 
 /// Ends the session here; [revoke] also signs out on the server (the token stops working).

@@ -66,14 +66,14 @@ fn fill(win: &Window, col: &gtk::Box) {
                 }
                 3 => {
                     let (w2, u2) = (w.clone(), u.clone());
-                    r.add_suffix(&small("window-close-symbolic", t("Decline"), move || relationship_action(&w2, &u2, "DELETE", None, "Request declined")));
-                    r.add_suffix(&small("object-select-symbolic", t("Accept"), move || relationship_action(&w, &u, "PUT", None, "You're friends now")));
+                    r.add_suffix(&small("window-close-symbolic", t("Decline"), move || relationship_action(&w2, &u2, "DELETE", None, t("Request declined"))));
+                    r.add_suffix(&small("object-select-symbolic", t("Accept"), move || relationship_action(&w, &u, "PUT", None, t("You're friends now"))));
                 }
                 4 => {
-                    r.add_suffix(&small("window-close-symbolic", t("Cancel request"), move || relationship_action(&w, &u, "DELETE", None, "Request cancelled")));
+                    r.add_suffix(&small("window-close-symbolic", t("Cancel request"), move || relationship_action(&w, &u, "DELETE", None, t("Request cancelled"))));
                 }
                 _ => {
-                    r.add_suffix(&small("edit-undo-symbolic", t("Unblock"), move || relationship_action(&w, &u, "DELETE", None, "Unblocked")));
+                    r.add_suffix(&small("edit-undo-symbolic", t("Unblock"), move || relationship_action(&w, &u, "DELETE", None, t("Unblocked"))));
                 }
             }
             g.add(&r);

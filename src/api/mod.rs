@@ -41,12 +41,6 @@ impl ApiError {
             _ => "",
         }
     }
-    pub fn status(&self) -> u16 {
-        match self {
-            ApiError::Http { status, .. } => *status,
-            _ => 0,
-        }
-    }
     pub fn body(&self) -> Option<&Value> {
         match self {
             ApiError::Http { body, .. } => Some(body),
@@ -128,7 +122,8 @@ pub fn normalise_origin(input: &str) -> String {
 fn http_client() -> reqwest::Client {
     static C: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     C.get_or_init(|| {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        #[allow(deprecated)]
+        let _ = rustls::crypto::CryptoProvider::install_default(rustls::crypto::ring::default_provider());
         reqwest::Client::builder().user_agent(USER_AGENT).connect_timeout(Duration::from_secs(15)).timeout(Duration::from_secs(120)).build().expect("http client")
     })
     .clone()
@@ -193,10 +188,6 @@ impl Api {
 
     pub fn token(&self) -> Option<String> {
         self.token.lock().unwrap().clone()
-    }
-
-    pub fn set_token(&self, t: Option<String>) {
-        *self.token.lock().unwrap() = t;
     }
 
     fn url(&self, path: &str) -> String {

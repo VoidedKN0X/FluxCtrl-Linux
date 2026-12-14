@@ -40,6 +40,8 @@ pub struct Chat {
     typing_label: gtk::Label,
     composer: RefCell<Option<Rc<Composer>>>,
     jump: gtk::Button,
+    /// Keep the view at the newest message while the list grows (pictures arriving, new messages).
+    stick: Cell<bool>,
 }
 
 struct Composer {
@@ -195,6 +197,7 @@ fn page(win: &Window, ch: Channel, reply: bool) -> adw::NavigationPage {
         typing_label: typing_label.clone(),
         composer: RefCell::new(None),
         jump: jump.clone(),
+        stick: Cell::new(true),
     });
     OPEN.with(|o| o.borrow_mut().push(Rc::downgrade(&chat)));
     // Header actions.
@@ -222,6 +225,15 @@ fn page(win: &Window, ch: Channel, reply: bool) -> adw::NavigationPage {
     overlay.add_overlay(&jump);
     let c2 = chat.clone();
     jump.connect_clicked(move |_| c2.clone().to_latest());
+    // The list grew: stay at the bottom when that's where you were.
+    let c2 = Rc::downgrade(&chat);
+    scroll.vadjustment().connect_upper_notify(move |a| {
+        if let Some(c) = c2.upgrade() {
+            if c.stick.get() && !c.loading.get() {
+                a.set_value(a.upper() - a.page_size());
+            }
+        }
+    });
     let body = vbox(0);
     body.append(&overlay);
     body.append(&typing_label);
@@ -241,6 +253,7 @@ fn page(win: &Window, ch: Channel, reply: bool) -> adw::NavigationPage {
             c2.clone().load_older();
         }
         let bottom = a.upper() - a.page_size() - a.value() < 80.0;
+        c2.stick.set(bottom && !c2.gap_after.get());
         c2.jump.set_visible(!bottom || c2.gap_after.get());
         if bottom && !c2.gap_after.get() {
             c2.mark_read();
@@ -477,6 +490,7 @@ impl Chat {
                     v.reverse();
                     me.at_start.set(false);
                     me.gap_after.set(true);
+                    me.stick.set(false);
                     *me.msgs.borrow_mut() = v;
                     me.clone().render_all();
                     let me2 = me.clone();
@@ -519,6 +533,7 @@ impl Chat {
     }
 
     fn scroll_to_bottom(self: Rc<Self>) {
+        self.stick.set(true);
         // Twice: pictures change the height as they arrive.
         for ms in [30u64, 300] {
             let me = self.clone();
@@ -1484,11 +1499,6 @@ pub fn poll_widget(_host: &Rc<dyn Host>, m: &Message) -> gtk::Widget {
     card.upcast()
 }
 
-/// The open chats (for the call screen and notifications).
-pub fn is_open(channel_id: &str) -> bool {
-    OPEN.with(|o| o.borrow().iter().filter_map(|w| w.upgrade()).any(|c| c.channel_id == channel_id))
-}
-
 /// Opens a channel at one message (a mention, a pin, a search result).
 pub fn open_at(win: &Window, channel_id: &str, message_id: &str) {
     open(win, channel_id, false);
@@ -1506,4 +1516,28 @@ pub fn open_at(win: &Window, channel_id: &str, message_id: &str) {
             _ => glib::ControlFlow::Continue,
         }
     });
+}
+
+/// Test runs (FLUXCTRL_PAGE=send:<channel>:<text>): types [text] into an open chat and sends it.
+pub fn test_send(channel_id: &str, text: &str) {
+    let chat = OPEN.with(|o| o.borrow().iter().filter_map(|w| w.upgrade()).find(|c| c.channel_id == channel_id));
+    if let Some(c) = chat {
+        if let Some(comp) = c.composer.borrow().clone() {
+            comp.view.buffer().set_text(text);
+        }
+        c.send();
+    }
+}
+
+/// Test runs (FLUXCTRL_PAGE=menu:<channel>): the newest message's menu.
+pub fn test_menu(channel_id: &str) {
+    let chat = OPEN.with(|o| o.borrow().iter().filter_map(|w| w.upgrade()).find(|c| c.channel_id == channel_id));
+    if let Some(c) = chat {
+        let last = c.msgs.borrow().iter().rev().find(|m| !m.is_system()).cloned();
+        if let Some(m) = last {
+            if let Some(w) = c.rows.borrow().get(&m.id).cloned() {
+                c.clone().message_menu(&w, &m);
+            }
+        }
+    }
 }

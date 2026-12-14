@@ -74,7 +74,7 @@ pub fn show(win: &Window, user_id: &str, guild_id: Option<&str>) {
         (s.name(user_id, guild_id), u.tag(), s.status_of(user_id), p, u.bot)
     });
     names.append(&gtk::Label::builder().label(&display).xalign(0.0).wrap(true).css_classes(["title-2"]).build());
-    names.append(&gtk::Label::builder().label(if bot { format!("{tag} · BOT") } else { tag.clone() }).xalign(0.0).selectable(true).css_classes(["mono", "dim-label"]).build());
+    names.append(&gtk::Label::builder().label(if bot { format!("{tag} · BOT") } else { tag.clone() }).xalign(0.0).css_classes(["mono", "dim-label"]).build());
     let mut st = crate::ui::chat::status_text(&status);
     if let Some(c) = custom {
         let text = format!("{} {}", c.emoji_name.unwrap_or_default(), c.text.unwrap_or_default()).trim().to_string();
@@ -103,11 +103,11 @@ pub fn show(win: &Window, user_id: &str, guild_id: Option<&str>) {
         let rel = store::with(|s| s.relationships.get(user_id).map(|r| r.kind));
         let (w, uid) = (win.clone(), user_id.to_string());
         let (label_txt, icon_name, method, done): (&str, &str, &'static str, &'static str) = match rel {
-            Some(1) => (t("Remove friend"), "list-remove-symbolic", "DELETE", "Friend removed"),
-            Some(3) => (t("Accept request"), "object-select-symbolic", "PUT", "You're friends now"),
-            Some(4) => (t("Cancel request"), "window-close-symbolic", "DELETE", "Request cancelled"),
-            Some(2) => (t("Unblock"), "object-select-symbolic", "DELETE", "Unblocked"),
-            _ => (t("Add friend"), "fluxctrl-friends-symbolic", "POST", "Friend request sent"),
+            Some(1) => (t("Remove friend"), "user-trash-symbolic", "DELETE", t("Friend removed")),
+            Some(3) => (t("Accept request"), "object-select-symbolic", "PUT", t("You're friends now")),
+            Some(4) => (t("Cancel request"), "window-close-symbolic", "DELETE", t("Request cancelled")),
+            Some(2) => (t("Unblock"), "object-select-symbolic", "DELETE", t("Unblocked")),
+            _ => (t("Add friend"), "fluxctrl-friends-symbolic", "POST", t("Friend request sent")),
         };
         actions.append(&wide_button(icon_name, label_txt, false, move || relationship_action(&w, &uid, method, None, done)));
         col.append(&actions);
@@ -133,7 +133,7 @@ pub fn show(win: &Window, user_id: &str, guild_id: Option<&str>) {
             let b = gtk::Button::builder().label(t("Block")).css_classes(["flat", "destructive-action"]).halign(gtk::Align::Center).build();
             b.connect_clicked(move |_| {
                 let (w2, uid) = (w.clone(), uid.clone());
-                confirm(w.widget(), t("Block this person?"), t("They can't message you or send friend requests, and their messages stay hidden."), t("Block"), true, move || relationship_action(&w2, &uid, "PUT", Some(json!({"type": 2})), "Blocked"));
+                confirm(w.widget(), t("Block this person?"), t("They can't message you or send friend requests, and their messages stay hidden."), t("Block"), true, move || relationship_action(&w2, &uid, "PUT", Some(json!({"type": 2})), t("Blocked")));
             });
             col.append(&b);
         }

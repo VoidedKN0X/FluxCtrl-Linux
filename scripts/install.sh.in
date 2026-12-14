@@ -1,0 +1,29 @@
+#!/bin/sh
+# Installs FluxCtrl for the current user (no root). Run on the phone:
+#   sh install.sh              install (or update) FluxCtrl
+#   sh install.sh --uninstall  remove it (your sign-in stays in the keyring until you sign out first)
+# Needs GTK, libadwaita and the keyring (on Phosh already):
+#   sudo apk add gtk4.0 libadwaita gnome-keyring
+# Calls use the WebKitGTK with WebRTC that ChatCtrl installs in /opt/chatctrl/webkit.
+set -eu
+cd "$(dirname "$0")"
+B=~/.local/bin; A=~/.local/share/applications; I=~/.local/share/icons/hicolor/256x256/apps; L=~/.local/share/fluxctrl/licenses
+if [ "${1:-}" = "--uninstall" ]; then
+  rm -f "$B/fluxctrl" "$B/fluxctrl-call" "$A/com.vknxworks.FluxCtrl.desktop" "$I/com.vknxworks.FluxCtrl.png" ~/.config/autostart/com.vknxworks.FluxCtrl.Background.desktop
+  rm -rf "$L"
+  update-desktop-database -q "$A" 2>/dev/null || true
+  echo "FluxCtrl removed. Its settings stay in ~/.config/fluxctrl."
+  exit 0
+fi
+mkdir -p "$B" "$A" "$I" "$L"
+install -m 755 fluxctrl "$B/fluxctrl.new" && mv -f "$B/fluxctrl.new" "$B/fluxctrl"
+install -m 755 fluxctrl-call "$B/fluxctrl-call.new" && mv -f "$B/fluxctrl-call.new" "$B/fluxctrl-call"
+sed "s#^Exec=fluxctrl#Exec=$HOME/.local/bin/fluxctrl#" com.vknxworks.FluxCtrl.desktop > "$A/com.vknxworks.FluxCtrl.desktop"
+install -m 644 com.vknxworks.FluxCtrl.png "$I/"
+cp licenses/* "$L/"
+update-desktop-database -q "$A" 2>/dev/null || true
+gtk4-update-icon-cache -q -t -f ~/.local/share/icons/hicolor 2>/dev/null || true
+if [ ! -e /opt/chatctrl/webkit/lib/libwebkitgtk-6.0.so.4 ]; then
+  echo "Note: calls need ChatCtrl's call engine in /opt/chatctrl/webkit (install ChatCtrl for calls)."
+fi
+echo "FluxCtrl installed. Open it from the app grid (a running FluxCtrl uses the new version after a restart)."

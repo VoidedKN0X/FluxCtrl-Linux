@@ -84,6 +84,7 @@ fn s(v: &Value, k: &str) -> String {
     v.get(k).and_then(|x| x.as_str()).unwrap_or_default().to_string()
 }
 
+#[allow(dead_code)]
 pub mod perm {
     pub const ADMINISTRATOR: u64 = 1 << 3;
     pub const ADD_REACTIONS: u64 = 1 << 6;
@@ -444,9 +445,6 @@ impl Store {
         out
     }
 
-    pub fn find_emoji(&self, id: &str) -> Option<Emoji> {
-        self.guilds.values().flat_map(|g| g.emojis.iter()).find(|e| e.id.as_deref() == Some(id)).cloned()
-    }
 
     // ------------------------------------------------------------------ writing
 

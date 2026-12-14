@@ -5,7 +5,6 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::{gdk, glib};
@@ -200,6 +199,3 @@ pub fn fit(w: u32, h: u32, max_w: i32, max_h: i32) -> (i32, i32) {
     let s = (max_w as f64 / w).min(max_h as f64 / h).min(1.0);
     (((w * s) as i32).max(48), ((h * s) as i32).max(48))
 }
-
-/// Shared texture for a whole list (Rc so closures can hold it).
-pub type Shared = Rc<RefCell<Option<gdk::Texture>>>;

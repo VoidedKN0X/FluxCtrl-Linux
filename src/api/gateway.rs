@@ -80,7 +80,8 @@ pub struct Options {
 
 impl Gateway {
     pub fn start(opts: Options, out: async_channel::Sender<Event>) -> Gateway {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        #[allow(deprecated)]
+        let _ = rustls::crypto::CryptoProvider::install_default(rustls::crypto::ring::default_provider());
         let (tx, rx) = mpsc::unbounded_channel();
         crate::rt::rt().spawn(run(opts, out, rx));
         Gateway { tx }

@@ -1,0 +1,25 @@
+[Desktop Entry]
+Type=Application
+Name=FluxCtrl
+GenericName=Fluxer chat
+Comment=Chat with your friends and communities on Fluxer
+Exec=fluxctrl
+Icon=com.vknxworks.FluxCtrl
+Terminal=false
+Categories=Network;Chat;InstantMessaging;
+Keywords=fluxer;chat;messages;community;guild;server;voice;call;
+StartupNotify=true
+X-Purism-FormFactor=Workstation;Mobile;
+Actions=Chats;Communities;Inbox;
+
+[Desktop Action Chats]
+Name=Chats
+Exec=fluxctrl --tab chats
+
+[Desktop Action Communities]
+Name=Communities
+Exec=fluxctrl --tab communities
+
+[Desktop Action Inbox]
+Name=Inbox
+Exec=fluxctrl --tab inbox

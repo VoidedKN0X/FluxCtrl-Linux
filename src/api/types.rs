@@ -456,6 +456,7 @@ pub struct GuildReady {
 }
 
 /// GET /users/{id}/profile, loosely.
+#[allow(dead_code)]
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Profile {

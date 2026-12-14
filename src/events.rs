@@ -37,6 +37,7 @@ pub enum Kind {
 }
 
 #[derive(Clone, Debug)]
+#[allow(dead_code)]
 pub enum Event {
     Settings,
     Lock,

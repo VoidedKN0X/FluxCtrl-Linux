@@ -15,37 +15,6 @@ pub fn month(m: u32) -> &'static str {
     }
 }
 
-/// "18:41" today, "14 Dec 18:41" on another day; "" for 0.
-pub fn when(ts: i64) -> String {
-    if ts <= 0 {
-        return String::new();
-    }
-    let Ok(d) = glib::DateTime::from_unix_local(ts) else { return String::new() };
-    let now = glib::DateTime::now_local().ok();
-    let hm = format!("{:02}:{:02}", d.hour(), d.minute());
-    let today = now.is_some_and(|n| n.year() == d.year() && n.day_of_year() == d.day_of_year());
-    if today { hm } else { format!("{} {} {hm}", d.day_of_month(), month(d.month() as u32)) }
-}
-
-/// "3 min", "2 h", "4 d"
-pub fn ago(ts: i64) -> String {
-    let s = (crate::data::now() - ts).max(0);
-    if s < 60 {
-        t("just now").to_string()
-    } else if s < 3600 {
-        f("{n} min ago", &[("n", &(s / 60))])
-    } else if s < 86_400 {
-        f("{n} h ago", &[("n", &(s / 3600))])
-    } else {
-        f("{n} d ago", &[("n", &(s / 86_400))])
-    }
-}
-
-/// "3.8 MB"
-pub fn mb(kb: u64) -> String {
-    format!("{:.1} MB", kb as f64 / 1024.0)
-}
-
 /// The host of a server address ("https://ntfy.example.org/x" → "ntfy.example.org").
 pub fn host(server: &str) -> String {
     let rest = server.split_once("://").map(|x| x.1).unwrap_or(server);

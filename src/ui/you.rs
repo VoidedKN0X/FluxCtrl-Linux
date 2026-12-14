@@ -54,6 +54,17 @@ pub fn open_named(w: &Window, name: &str) {
         n if n.starts_with("search:") => w.push(&crate::ui::search::page(w, Some(n[7..].to_string()), None)),
         n if n.starts_with("notif:") => crate::ui::notif::guild_sheet(w, &n[6..]),
         n if n.starts_with("viewer:") => crate::ui::viewer::open(w, &n[7..], "picture.png"),
+        n if n.starts_with("send:") => {
+            if let Some((c, text)) = n[5..].split_once(':') {
+                crate::ui::chat::test_send(c, text);
+            }
+        }
+        n if n.starts_with("menu:") => crate::ui::chat::test_menu(&n[5..]),
+        n if n.starts_with("chansheet:") => {
+            if let Some(c) = store::with(|s| s.channel(&n[10..]).cloned()) {
+                crate::ui::notif::channel_sheet(w, &c);
+            }
+        }
         "lockon" => crate::ui::lock::enable(w),
         "lockoff" => crate::ui::lock::disable(w),
         "lockchange" => crate::ui::lock::change(w),
