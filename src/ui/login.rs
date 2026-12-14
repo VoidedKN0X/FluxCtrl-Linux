@@ -20,7 +20,7 @@ fn test_login() -> Option<(String, String, String)> {
     if !crate::test_mode() {
         return None;
     }
-    let v = std::env::var("FLUXCTRL_LOGIN").ok()?;
+    let v = crate::hook!("FLUXCTRL_LOGIN").ok()?;
     let mut p = v.splitn(3, ' ');
     Some((p.next()?.to_string(), p.next()?.to_string(), p.next()?.to_string()))
 }

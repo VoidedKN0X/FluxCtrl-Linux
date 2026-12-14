@@ -164,7 +164,7 @@ pub fn register(r: &Registration) {
         unregister();
         return;
     }
-    let exec = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default();
+    let exec = crate::exe_path();
     let subs: Vec<serde_json::Value> = r.topics.iter().map(|(s, t)| serde_json::json!({ "server": norm_server(s), "topic": t })).collect();
     let extra: Vec<serde_json::Value> = r.extra_checks.iter().map(|x| serde_json::json!({ "kind": x.kind, "every_min": x.every_min, "first_check_after_s": x.first_after_s, "daily_at_min": x.daily_at_min })).collect();
     let cats: Vec<serde_json::Value> = r.categories.iter().map(|(id, l, on)| serde_json::json!({ "id": id, "label": l, "on": on })).collect();

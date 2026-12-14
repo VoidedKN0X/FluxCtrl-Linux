@@ -7,6 +7,8 @@ description = "FluxCtrl for Linux phones: a native Fluxer chat client (GTK4/liba
 default-run = "fluxctrl"
 
 [features]
+# Test and debug hooks (screens, mocks, measuring): never in release builds.
+testhooks = []
 default = []
 # The call window (fluxctrl-call): the WebKitGTK with WebRTC that ChatCtrl installs in
 # /opt/chatctrl/webkit, running LiveKit's own JavaScript client. Built as a separate program, so

@@ -20,6 +20,8 @@ pub struct Settings {
     /// Show who wrote what in notifications (otherwise "New message").
     pub previews: bool,
     /// Keep the Gateway connection with the window closed (FluxCtrl stays running).
+    /// FluxCtrl may run with its window closed (staying connected, or push through ntfy).
+    pub run_in_background: bool,
     pub background: bool,
     /// Instant push through ntfy (Fluxer's UnifiedPush) instead of staying connected.
     pub push: bool,
@@ -52,6 +54,7 @@ impl Default for Settings {
             lock_timeout: 0,
             notifications: true,
             previews: true,
+            run_in_background: true,
             background: true,
             push: false,
             ntfy_server: "https://ntfy.sh".into(),

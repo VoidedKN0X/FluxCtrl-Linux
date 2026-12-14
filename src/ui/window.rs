@@ -82,7 +82,7 @@ impl Window {
     /// Development aid: FLUXCTRL_SNAPSHOT="file.png:ms;…" saves what the window shows at those times
     /// (rendered by FluxCtrl itself, so it works on any display backend).
     fn snapshots(&self) {
-        let Ok(spec) = std::env::var("FLUXCTRL_SNAPSHOT") else { return };
+        let Ok(spec) = crate::hook!("FLUXCTRL_SNAPSHOT") else { return };
         for part in spec.split(';') {
             let Some((file, ms)) = part.rsplit_once(':') else { continue };
             let Ok(ms) = ms.parse::<u64>() else { continue };

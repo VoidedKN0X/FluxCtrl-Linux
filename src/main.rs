@@ -9,6 +9,19 @@
 //!   fluxctrl --tab NAME       the window at a tab: chats, communities or inbox
 //!   fluxctrl --invite LINK    the window, joining a community from an invite link
 
+/// A test or debug hook from the environment (`<APP>_TAB`, …): only in builds with the
+/// `testhooks` feature; release builds don't read (or contain) them.
+#[macro_export]
+macro_rules! hook {
+    ($name:literal) => {{
+        #[cfg(feature = "testhooks")]
+        let v = std::env::var($name);
+        #[cfg(not(feature = "testhooks"))]
+        let v: Result<String, std::env::VarError> = Err(std::env::VarError::NotPresent);
+        v
+    }};
+}
+
 mod api;
 mod app;
 mod data;
@@ -30,7 +43,10 @@ use gtk::{gio, glib};
 use ui::window::{Pending, Window};
 
 pub fn test_mode() -> bool {
-    std::env::var("FLUXCTRL_TEST").is_ok_and(|v| v == "1")
+    if !cfg!(feature = "testhooks") {
+        return false;
+    }
+    crate::hook!("FLUXCTRL_TEST").is_ok_and(|v| v == "1")
 }
 
 /// The app id (and the keyring items' "application"); test runs (FLUXCTRL_TEST=1) have their own.
@@ -58,7 +74,15 @@ thread_local! {
 /// own push listener while NtfyCtrl doesn't hold the topic).
 fn keep_running() -> bool {
     let s = data::settings::load();
-    data::account::load().is_some() && s.notifications && (s.background || (s.push && !ntfyctrl::in_use()))
+    data::account::load().is_some() && s.run_in_background && s.notifications && (s.background || (s.push && !ntfyctrl::in_use()))
+}
+
+/// This program's path for desktop entries (autostart, push): never the " (deleted)" that
+/// /proc/self/exe shows while an update replaces the running file.
+pub fn exe_path() -> String {
+    let p = std::env::current_exe().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+    let p = p.strip_suffix(" (deleted)").unwrap_or(&p).to_string();
+    if p.is_empty() { "fluxctrl".to_string() } else { p }
 }
 
 /// The login autostart entry that starts FluxCtrl in the background (no window).
@@ -72,7 +96,7 @@ fn set_autostart(on: bool) {
         let _ = std::fs::remove_file(file);
         return;
     }
-    let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "fluxctrl".into());
+    let exe = exe_path();
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::fs::write(file, format!("[Desktop Entry]\nType=Application\nName=FluxCtrl (background)\nComment=Receives FluxCtrl notifications\nExec={exe} --background\nIcon=com.vknxworks.FluxCtrl\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n"));
 }
@@ -214,7 +238,7 @@ fn main() -> glib::ExitCode {
             gtk::IconTheme::for_display(&display).add_resource_path("/com/vknxworks/FluxCtrl/icons");
         }
         let s = data::settings::load();
-        let theme = std::env::var("FLUXCTRL_THEME").unwrap_or(s.theme.clone());
+        let theme = crate::hook!("FLUXCTRL_THEME").unwrap_or(s.theme.clone());
         theme::init("/com/vknxworks/FluxCtrl", &theme, s.wallpaper_colour, s.reduce_transparency);
         install_actions(app);
         ui::images::tidy();

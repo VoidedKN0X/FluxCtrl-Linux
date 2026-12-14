@@ -106,36 +106,6 @@ Calls need the WebKitGTK with WebRTC that [ChatCtrl](https://github.com/VoidedKN
 installs in `/opt/chatctrl/webkit` (with `gst-plugins-good gst-plugins-bad`); everything else works
 without it. `sh install.sh --uninstall` removes FluxCtrl.
 
-## Build
-
-Cross-compiled on a PC for aarch64 musl against a sysroot of the phone's libraries
-(`scripts/make-sysroot.sh`; the call window also needs ChatCtrl's WebKit in the sysroot's
-`/opt/chatctrl/webkit`): `sh scripts/build-phone.sh --release --bin fluxctrl`,
-`sh scripts/build-phone.sh --release --features calls --bin fluxctrl-call`,
-`sh scripts/make-release.sh` for the tarball, `scripts/install-phone.sh` to install over SSH.
-Translations: `python3 -I scripts/i18n.py table . scripts/i18n-res` (tables from
-`data/i18n/manual-*.json`). The icon: `python3 -I scripts/make-icon.py data/icons/com.vknxworks.FluxCtrl.png`.
-`cargo test` checks the markdown, the ALTCHA solver, Web Push decryption (RFC 8291's own example)
-and the emoji names.
-
-## Testing hooks
-
-`FLUXCTRL_TEST=1` runs a separate instance (app id `com.vknxworks.FluxCtrl.Test`, its own keyring
-items, never at login); point `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` and `HOME` at
-temporary folders. `FLUXCTRL_LOGIN="<server> <login> <password>"` signs a test instance in by itself,
-`FLUXCTRL_TAB=chats|communities|inbox`, `FLUXCTRL_PAGE=` steps separated by `;` (`you`, `settings`,
-`settings:end`, `friends`, `newdm`, `join`, `emoji`, `guild:<id>`, `chat:<id>`, `members:<guild>`,
-`profile:<user>`, `pins:<channel>`, `threads:<channel>`, `search:<guild>`, `notif:<guild>`,
-`chansheet:<channel>`, `send:<channel>:<text>`, `menu:<channel>`, `react:<channel>:<emoji>`, `upload:<channel>:<file>`, `edit:<channel>:<text>`, `delete:<channel>`, `lockon`, `lockoff`,
-`lockchange`), `FLUXCTRL_THEME`, `FLUXCTRL_PIN`, `FLUXCTRL_SNAPSHOT="file.png:ms;…"` (the window drawn
-by FluxCtrl itself, on any display backend), `FLUXCTRL_CALL_DEBUG=1` (WebKit's inspector in the call
-window). `fluxctrl --test-forget-keys` removes a test instance's keyring items.
-
-`tools/fluxrec.py` records a session with a throwaway self-hosted Fluxer (HTTP answers and Gateway
-frames) and `tools/fluxmock.py` replays it on `127.0.0.1` without a server, with a real ALTCHA
-challenge at sign-in, messages, reactions and typing echoed back, and `/mock/say`, `/mock/typing`,
-`/mock/ring` to make someone else write, type or call.
-
 ## Licence
 
 GPL-3.0-only, like the other Ctrl apps. The call page bundles LiveKit's JavaScript client
@@ -158,3 +128,5 @@ phone's own WebKitGTK and GStreamer have none; the call window is a window of it
 ntfy needs a public ntfy server that the Fluxer server can reach. Android's battery exemptions,
 lock-screen-only notifications and per-channel notification sounds have no counterpart; Phosh
 decides sound and vibration from each notification's urgency and category.
+
+Building from source and testing: see [DEVELOPMENT.md](DEVELOPMENT.md).

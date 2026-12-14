@@ -1194,7 +1194,7 @@ impl Chat {
                 }
             }
             chip.append(&gtk::Label::builder().label(name).max_width_chars(14).ellipsize(gtk::pango::EllipsizeMode::Middle).build());
-            let x = gtk::Button::builder().icon_name("window-close-symbolic").css_classes(["flat", "circular"]).build();
+            let x = gtk::Button::builder().icon_name("window-close-symbolic").tooltip_text(t("Remove")).css_classes(["flat", "circular"]).build();
             let (me, c2) = (Rc::downgrade(self), c.clone());
             x.connect_clicked(move |_| {
                 if i < c2.files.borrow().len() {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The window's screens.
 
+pub mod blurbar;
 pub mod call;
 pub mod chat;
 pub mod chats;

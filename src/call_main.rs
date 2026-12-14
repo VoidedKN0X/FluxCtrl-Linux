@@ -9,6 +9,19 @@
 //! `{"ev":"ready"|"connected"|"left"}`, `{"ev":"mute","on":…}`, `{"ev":"video","on":…}`,
 //! `{"ev":"error","msg":…}`. The page can reach nothing but the LiveKit server of the grant.
 
+/// A test or debug hook from the environment (`<APP>_TAB`, …): only in builds with the
+/// `testhooks` feature; release builds don't read (or contain) them.
+#[macro_export]
+macro_rules! hook {
+    ($name:literal) => {{
+        #[cfg(feature = "testhooks")]
+        let v = std::env::var($name);
+        #[cfg(not(feature = "testhooks"))]
+        let v: Result<String, std::env::VarError> = Err(std::env::VarError::NotPresent);
+        v
+    }};
+}
+
 use std::io::{BufRead, Write};
 
 use adw::prelude::*;
@@ -57,7 +70,7 @@ fn host_of(url: &str) -> String {
 
 fn main() -> glib::ExitCode {
     init_env();
-    let test = std::env::var("FLUXCTRL_TEST").is_ok_and(|v| v == "1");
+    let test = crate::hook!("FLUXCTRL_TEST").is_ok_and(|v| v == "1");
     let app = adw::Application::builder().application_id(if test { "com.vknxworks.FluxCtrl.Test.Call" } else { "com.vknxworks.FluxCtrl.Call" }).flags(gio::ApplicationFlags::NON_UNIQUE).build();
     app.connect_activate(move |app| {
         adw::StyleManager::default().set_color_scheme(adw::ColorScheme::PreferDark);
@@ -107,7 +120,7 @@ fn main() -> glib::ExitCode {
         settings.set_enable_media_stream(true);
         settings.set_media_playback_requires_user_gesture(false);
         settings.set_javascript_can_open_windows_automatically(false);
-        settings.set_enable_developer_extras(std::env::var_os("FLUXCTRL_CALL_DEBUG").is_some());
+        settings.set_enable_developer_extras(crate::hook!("FLUXCTRL_CALL_DEBUG").ok().map(std::ffi::OsString::from).is_some());
         let view = webkit6::WebView::builder().network_session(&webkit6::NetworkSession::new_ephemeral()).web_context(&context).user_content_manager(&content).settings(&settings).vexpand(true).hexpand(true).build();
         view.set_background_color(&gtk::gdk::RGBA::BLACK);
         // Microphone and camera for the call; nothing else.
@@ -186,7 +199,7 @@ fn main() -> glib::ExitCode {
             out(serde_json::json!({"ev": "left"}));
             glib::Propagation::Proceed
         });
-        if std::env::var_os("FLUXCTRL_CALL_DEBUG").is_some() {
+        if crate::hook!("FLUXCTRL_CALL_DEBUG").ok().map(std::ffi::OsString::from).is_some() {
             view.connect_load_changed(|v, e| eprintln!("call: load {e:?} {:?}", v.uri()));
             view.connect_load_failed(|_, _, uri, err| {
                 eprintln!("call: load failed {uri}: {err}");

@@ -142,6 +142,17 @@ fn notifications_group(win: &Window, col: &gtk::Box, s: &settings::Settings) {
     }
     let handed = crate::ntfyctrl::in_use();
     let g = group(Some(t("With FluxCtrl closed")), Some(if handed { t("NtfyCtrl holds the push topic: FluxCtrl doesn't stay running.") } else { t("Staying connected keeps FluxCtrl running in the background (about as much as an open app). Push through ntfy needs a public ntfy server the Fluxer server can reach, and Fluxer's push service on that server.") }));
+    g.add(&switch_row(t("Run in the background"), Some(t("Notifications while FluxCtrl is closed. Off: nothing runs and nothing notifies until you open it again")), Some("preferences-system-time-symbolic"), s.run_in_background, |on| {
+        let s = settings::update(|s| s.run_in_background = on);
+        if let Some(sess) = crate::session::current() {
+            if on && s.push {
+                crate::notify::push_start(&sess);
+            } else if !on {
+                crate::notify::push_stop(&sess, false);
+            }
+        }
+        crate::background_changed();
+    }));
     g.add(&switch_row(t("Stay connected"), Some(t("FluxCtrl keeps its connection to Fluxer and notifies right away")), Some("network-transmit-receive-symbolic"), s.background && !s.push, |on| {
         settings::update(|s| {
             s.background = on;

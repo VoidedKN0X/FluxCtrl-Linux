@@ -181,13 +181,17 @@ pub fn page(win: &Window) -> adw::NavigationPage {
     let bar = tab_bar(&stack, &tabs);
     let overlay = gtk::Overlay::new();
     overlay.set_child(Some(&stack));
-    overlay.add_overlay(&bar);
+    // The page scrolls on under the bar, blurred (blurbar.rs, like Android's blur behind CtrlBottomBar).
+    let bar_blur = crate::ui::blurbar::BlurBar::new(&bar, &stack, 999.0, false);
+    bar_blur.set_halign(gtk::Align::Center);
+    bar_blur.set_valign(gtk::Align::End);
+    overlay.add_overlay(&bar_blur);
     STACK.with(|s| s.replace(Some(stack.clone())));
     // For checking screens on a device: FLUXCTRL_TAB=communities|inbox, FLUXCTRL_PAGE=you|settings|…
-    if let Ok(tab) = std::env::var("FLUXCTRL_TAB") {
+    if let Ok(tab) = crate::hook!("FLUXCTRL_TAB") {
         stack.set_visible_child_name(&tab);
     }
-    if let Ok(p) = std::env::var("FLUXCTRL_PAGE") {
+    if let Ok(p) = crate::hook!("FLUXCTRL_PAGE") {
         unsafe { std::env::remove_var("FLUXCTRL_PAGE") };
         // Steps separated by ";" run one after another, 1.2 s apart (once the session is ready).
         let steps: Rc<std::cell::RefCell<Vec<String>>> = Rc::new(std::cell::RefCell::new(p.split(';').map(String::from).rev().collect()));

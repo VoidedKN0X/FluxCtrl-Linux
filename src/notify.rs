@@ -303,7 +303,7 @@ fn set_status(p: PushStatus) {
 /// topic to NtfyCtrl).
 pub fn push_start(s: &Rc<Session>) {
     let st = settings::load();
-    if !st.push || !st.notifications || st.ntfy_topic.is_empty() {
+    if !st.push || !st.notifications || !st.run_in_background || st.ntfy_topic.is_empty() {
         ntfyctrl::unregister();
         stop_listener();
         set_status(PushStatus::Off);
