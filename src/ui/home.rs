@@ -186,6 +186,9 @@ pub fn page(win: &Window) -> adw::NavigationPage {
     bar_blur.set_halign(gtk::Align::Center);
     bar_blur.set_valign(gtk::Align::End);
     overlay.add_overlay(&bar_blur);
+    // FLUXCTRL_TEST_FRAMES=<s> (test builds): measures scrolling under the bar.
+    #[cfg(feature = "testhooks")]
+    crate::ui::frametest::schedule(&stack, "FLUXCTRL_TEST_FRAMES");
     STACK.with(|s| s.replace(Some(stack.clone())));
     // For checking screens on a device: FLUXCTRL_TAB=communities|inbox, FLUXCTRL_PAGE=you|settings|…
     if let Ok(tab) = crate::hook!("FLUXCTRL_TAB") {

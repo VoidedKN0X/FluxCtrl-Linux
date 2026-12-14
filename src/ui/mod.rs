@@ -4,6 +4,8 @@
 // The shared blurbar.rs is identical in every Ctrl app; not every app uses all of it.
 #[allow(dead_code)]
 pub mod blurbar;
+#[cfg(feature = "testhooks")]
+pub mod frametest;
 pub mod call;
 pub mod chat;
 pub mod chats;

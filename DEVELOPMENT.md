@@ -31,3 +31,5 @@ window). `fluxctrl --test-forget-keys` removes a test instance's keyring items.
 frames) and `tools/fluxmock.py` replays it on `127.0.0.1` without a server, with a real ALTCHA
 challenge at sign-in, messages, reactions and typing echoed back, and `/mock/say`, `/mock/typing`,
 `/mock/ring` to make someone else write, type or call.
+
+Blur (blurbar.rs, shared by every Ctrl app) in test builds: `FLUXCTRL_TEST_FRAMES=<s>[,<s>]` scrolls the biggest list under the floating bar and prints frame times; `CTRL_BLUR=0` (no blur), `CTRL_BLUR_RADIUS=<dp>`, `CTRL_BLUR_DOWNSCALE=<n>`.
