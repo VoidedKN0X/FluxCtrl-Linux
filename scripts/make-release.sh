@@ -9,7 +9,7 @@ sh scripts/build-phone.sh --release --features calls --bin fluxctrl-call
 R=target/release-pkg/FluxCtrl-Linux-$V-aarch64-alpine
 rm -rf "$R"; mkdir -p "$R"
 cp target/aarch64-unknown-linux-musl/release/fluxctrl target/aarch64-unknown-linux-musl/release/fluxctrl-call "$R/"
-cp -R data/com.vknxworks.FluxCtrl.desktop data/icons/com.vknxworks.FluxCtrl.png data/licenses LICENSE "$R/"
+cp -R data/com.vknxworks.FluxCtrl.desktop data/com.vknxworks.FluxCtrl.metainfo.xml data/icons/com.vknxworks.FluxCtrl.png data/licenses LICENSE "$R/"
 cp scripts/install.sh.in "$R/install.sh"
 chmod +x "$R/install.sh"
 tar -czf "$R.tar.gz" -C target/release-pkg "$(basename "$R")"
