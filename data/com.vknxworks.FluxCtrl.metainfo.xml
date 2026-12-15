@@ -40,6 +40,24 @@
     <control>keyboard</control>
     <control>pointing</control>
   </supports>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/VoidedKN0X/FluxCtrl-Linux/main/data/screenshots/1-chat.png</image>
+      <caption>A channel with replies, mentions, lists and reactions</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/VoidedKN0X/FluxCtrl-Linux/main/data/screenshots/2-chats.png</image>
+      <caption>Direct and group chats</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/VoidedKN0X/FluxCtrl-Linux/main/data/screenshots/3-community.png</image>
+      <caption>A community's channels, threads and voice channels</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/VoidedKN0X/FluxCtrl-Linux/main/data/screenshots/4-settings.png</image>
+      <caption>Settings</caption>
+    </screenshot>
+  </screenshots>
   <content_rating type="oars-1.1">
     <content_attribute id="social-chat">intense</content_attribute>
     <content_attribute id="social-contacts">intense</content_attribute>

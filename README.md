@@ -14,6 +14,14 @@ push). It contains no code from Fluxer, whose server and apps are free software 
 under the AGPL-3.0 (github.com/fluxerapp/fluxer). FluxCtrl is not made or endorsed by Fluxer;
 "Fluxer" is used only to say what it connects to.
 
+## Screenshots
+
+<p>
+  <img src="data/screenshots/1-chat.png" width="200" alt="A channel with replies, mentions, lists and reactions">
+  <img src="data/screenshots/2-chats.png" width="200" alt="Direct and group chats">
+  <img src="data/screenshots/3-community.png" width="200" alt="A community&#x27;s channels, threads and voice channels">
+</p>
+
 ## Features
 
 **Signing in**: fluxer.com or any self-hosted Fluxer (the instance is discovered from
