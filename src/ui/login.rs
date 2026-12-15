@@ -25,13 +25,13 @@ fn test_login() -> Option<(String, String, String)> {
     Some((p.next()?.to_string(), p.next()?.to_string(), p.next()?.to_string()))
 }
 
-fn shell(title: &str, tag: &str, back: bool, content: &gtk::Box) -> adw::NavigationPage {
+fn shell(title: &str, _tag: &str, back: bool, content: &gtk::Box) -> adw::NavigationPage {
     let tv = adw::ToolbarView::new();
     if back {
         tv.add_top_bar(&BackBar::new("", None, None).hb);
     }
     tv.set_content(Some(&scrolled(content)));
-    adw::NavigationPage::builder().title(title).tag(tag).child(&tv).can_pop(back).build()
+    adw::NavigationPage::builder().title(title).child(&tv).can_pop(back).build()
 }
 
 fn hero(title: &str, body: &str) -> gtk::Box {
@@ -358,7 +358,7 @@ fn register_page(win: &Window, inst: Rc<Instance>) -> adw::NavigationPage {
     g.add(&pass);
     g.add(&dob);
     col.append(&g);
-    let consent = gtk::CheckButton::builder().label(t("I accept the server's terms of service and privacy policy")).margin_top(8).build();
+    let consent = gtk::CheckButton::builder().child(&gtk::Label::builder().label(t("I accept the server's terms of service and privacy policy")).wrap(true).xalign(0.0).build()).margin_top(8).build();
     col.append(&consent);
     let err = error_label();
     col.append(&err);

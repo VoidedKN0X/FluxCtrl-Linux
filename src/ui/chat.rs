@@ -1003,6 +1003,15 @@ impl Chat {
         self.composer.replace(Some(comp.clone()));
         // Text changes: placeholder, send button, typing, autocomplete.
         let (me, c2, ph) = (Rc::downgrade(&self), comp.clone(), placeholder.clone());
+        // The buffer's handlers hold the composer, which holds the view and so the buffer: let go of
+        // them when the chat's page is closed.
+        {
+            let buf = view.buffer();
+            crate::ui::release::on_close(&view, move || {
+                // SAFETY: a live GObject; dropping its handlers frees their closures.
+                unsafe { glib::gobject_ffi::g_signal_handlers_destroy(buf.as_ptr() as *mut glib::gobject_ffi::GObject) };
+            });
+        }
         view.buffer().connect_changed(move |b| {
             let text = b.text(&b.start_iter(), &b.end_iter(), false).to_string();
             ph.set_visible(text.is_empty());

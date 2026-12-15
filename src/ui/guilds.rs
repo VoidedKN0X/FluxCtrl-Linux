@@ -367,7 +367,7 @@ pub fn guild_page(win: &Window, gid: &str) -> adw::NavigationPage {
     let tv = adw::ToolbarView::new();
     tv.add_top_bar(&bar.hb);
     tv.set_content(Some(&scrolled(&col)));
-    adw::NavigationPage::builder().title(&name).tag(format!("guild:{gid}")).child(&tv).build()
+    adw::NavigationPage::builder().title(&name).child(&tv).build()
 }
 
 // ------------------------------------------------------------------ invites

@@ -81,7 +81,7 @@ pub fn load(url: &str, f: impl FnOnce(Option<gdk::Texture>) + 'static) {
                             if let Some(d) = p.parent() {
                                 let _ = std::fs::create_dir_all(d);
                             }
-                            let _ = std::fs::write(p, b);
+                            let _ = crate::data::write_private(&p, &b);
                         });
                     }
                     r

@@ -33,3 +33,5 @@ challenge at sign-in, messages, reactions and typing echoed back, and `/mock/say
 `/mock/ring` to make someone else write, type or call.
 
 Blur (blurbar.rs, shared by every Ctrl app) in test builds: `FLUXCTRL_TEST_FRAMES=<s>[,<s>]` scrolls the biggest list under the floating bar and prints frame times; `CTRL_BLUR=0` (no blur), `CTRL_BLUR_RADIUS=<dp>`, `CTRL_BLUR_DOWNSCALE=<n>`.
+
+`FLUXCTRL_TEST_SOAK=<s>` steps through the screens every <s> seconds for long runs (memory, threads, file descriptors; `FLUXCTRL_TEST_SOAK_ONLY=a,b` for some of them) and `CTRL_TEST_RELEASE=1` reports whether each closed screen was freed (shared `src/ui/soak.rs` and `src/ui/release.rs`). `FLUXCTRL_TEST_FONT=1.25` (or `CTRL_FONT_SCALE=1.25`) makes the text as large as the phone's 1.25 text size and reports what sticks out of the window. `FLUXCTRL_TEST_AUTOSTART=1` lets a test instance write its autostart entry (temporary HOME only) and `FLUXCTRL_TEST_CLOSE=<s>` closes the window after <s> seconds, for checking "Run in the background" both ways. `FLUXCTRL_TEST_SOAK_IDS=<guild>,<channel>,<dm>,<user>` adds those screens to the soak.

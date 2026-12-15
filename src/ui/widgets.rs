@@ -300,8 +300,9 @@ pub fn icon(name: &str, size: i32, classes: &[&str]) -> gtk::Image {
 
 /// A full-width button with an icon and a label: [accent] for the main action, else outlined.
 pub fn wide_button(icon_name: &str, text: &str, accent: bool, on: impl Fn() + 'static) -> gtk::Button {
-    let content = adw::ButtonContent::builder().icon_name(icon_name).label(text).build();
-    let b = gtk::Button::builder().child(&content).css_classes([if accent { "accent-button" } else { "outline-button" }]).build();
+    // Shortens (…) rather than widen the sheet past the screen (large text, long translations).
+    let content = adw::ButtonContent::builder().icon_name(icon_name).label(text).can_shrink(true).build();
+    let b = gtk::Button::builder().child(&content).tooltip_text(text).css_classes([if accent { "accent-button" } else { "outline-button" }]).build();
     b.connect_clicked(move |_| on());
     b
 }
@@ -316,4 +317,16 @@ pub fn sheet(parent: &impl IsA<gtk::Widget>, title: &str, child: &impl IsA<gtk::
     d.set_child(Some(&tv));
     d.present(Some(parent));
     d
+}
+
+/// Makes `row` toggle `w` when tapped, like AdwActionRow's activatable-widget, without the handler
+/// ids libadwaita keeps on `w` (they'd be gone once a closed screen is released: GLib criticals).
+pub fn activates(row: &adw::ActionRow, w: &impl IsA<gtk::Widget>) {
+    row.set_activatable(true);
+    let w = w.downgrade();
+    row.connect_activated(move |_| {
+        if let Some(w) = w.upgrade() {
+            w.activate();
+        }
+    });
 }

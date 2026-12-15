@@ -77,27 +77,19 @@ impl Event {
     }
 }
 
-type Listener = (Kind, Box<dyn Fn(&Event) -> bool>);
+/// Weak: [on]'s widget keeps the closure (release::tie), so a closed screen goes with it.
+type Listener = (Kind, std::rc::Weak<dyn Fn(&Event)>);
 
 thread_local! {
     static LISTENERS: RefCell<Vec<Listener>> = const { RefCell::new(vec![]) };
 }
 
-/// [f] runs on every event of [k] while [w] is alive.
+/// [f] runs on every event of [k] while [w] is alive: [w] keeps [f], the list only a weak
+/// reference, so [f] holding [w]'s screen doesn't keep a closed screen alive.
 pub fn on(k: Kind, w: &impl IsA<gtk::Widget>, f: impl Fn(&Event) + 'static) {
-    let weak = w.downgrade();
-    LISTENERS.with(|l| {
-        l.borrow_mut().push((
-            k,
-            Box::new(move |ev| {
-                if weak.upgrade().is_none() {
-                    return false;
-                }
-                f(ev);
-                true
-            }),
-        ))
-    });
+    let f: Rc<dyn Fn(&Event)> = Rc::new(f);
+    let weak = crate::ui::release::tie(w, f);
+    LISTENERS.with(|l| l.borrow_mut().push((k, weak)));
 }
 
 pub fn emit(e: &Event) {
@@ -105,7 +97,11 @@ pub fn emit(e: &Event) {
     let list = LISTENERS.with(|l| std::mem::take(&mut *l.borrow_mut()));
     let mut kept = Vec::with_capacity(list.len());
     for (kind, f) in list {
-        if kind != k || f(e) {
+        if kind != k {
+            kept.push((kind, f));
+        } else if let Some(g) = f.upgrade() {
+            // No borrow is held while it runs (it may close its own screen).
+            g(e);
             kept.push((kind, f));
         }
     }

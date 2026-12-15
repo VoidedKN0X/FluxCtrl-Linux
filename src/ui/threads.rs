@@ -140,7 +140,7 @@ fn shell(win: &Window, title: &str, sub: &str, col: &gtk::Box, on_new: impl Fn()
     tv.add_top_bar(&bar.hb);
     tv.set_content(Some(&scrolled(col)));
     let _ = win;
-    adw::NavigationPage::builder().title(title).tag("threads").child(&tv).build()
+    adw::NavigationPage::builder().title(title).child(&tv).build()
 }
 
 pub fn list_page(win: &Window, channel_id: &str) -> adw::NavigationPage {

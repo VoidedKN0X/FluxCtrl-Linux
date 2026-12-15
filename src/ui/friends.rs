@@ -99,7 +99,7 @@ pub fn page(win: &Window) -> adw::NavigationPage {
     let tv = adw::ToolbarView::new();
     tv.add_top_bar(&bar.hb);
     tv.set_content(Some(&scrolled(&col)));
-    adw::NavigationPage::builder().title(t("Friends")).tag("friends").child(&tv).build()
+    adw::NavigationPage::builder().title(t("Friends")).child(&tv).build()
 }
 
 pub fn add_friend(win: &Window) {
@@ -168,7 +168,7 @@ fn pick_people(win: &Window, title: &str, button: &str, exclude: Vec<String>, on
                 r.add_prefix(&crate::ui::images::user_avatar(&id, None, 32));
                 let check = gtk::CheckButton::new();
                 r.add_suffix(&check);
-                r.set_activatable_widget(Some(&check));
+                crate::ui::widgets::activates(&r, &check);
                 let (c2, id2, g2) = (chosen.clone(), id.clone(), go.clone());
                 check.connect_toggled(move |cb| {
                     let mut c = c2.borrow_mut();

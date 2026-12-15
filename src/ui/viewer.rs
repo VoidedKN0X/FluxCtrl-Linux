@@ -33,7 +33,7 @@ pub fn open(win: &Window, url: &str, name: &str) {
     let tv = adw::ToolbarView::new();
     tv.add_top_bar(&bar.hb);
     tv.set_content(Some(&content));
-    let page = adw::NavigationPage::builder().title(name).tag("viewer").child(&tv).build();
+    let page = adw::NavigationPage::builder().title(name).child(&tv).build();
     win.push(&page);
 }
 

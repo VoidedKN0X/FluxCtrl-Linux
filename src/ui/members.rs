@@ -159,7 +159,7 @@ pub fn guild_page(win: &Window, guild_id: &str, channel_id: Option<&str>) -> adw
     tv.set_content(Some(&sc));
     let _ = Event::Unread;
     let _: Option<Member> = None;
-    adw::NavigationPage::builder().title(t("Members")).tag("members").child(&tv).build()
+    adw::NavigationPage::builder().title(t("Members")).child(&tv).build()
 }
 
 pub fn group_page(win: &Window, channel_id: &str) -> adw::NavigationPage {
@@ -181,5 +181,5 @@ pub fn group_page(win: &Window, channel_id: &str) -> adw::NavigationPage {
     let tv = adw::ToolbarView::new();
     tv.add_top_bar(&BackBar::new(t("Members"), Some(&crate::i18n::plural(ids.len() as i64, "{n} member", "{n} members", &[])), None).hb);
     tv.set_content(Some(&scrolled(&col)));
-    adw::NavigationPage::builder().title(t("Members")).tag("members").child(&tv).build()
+    adw::NavigationPage::builder().title(t("Members")).child(&tv).build()
 }

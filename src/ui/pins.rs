@@ -35,5 +35,5 @@ pub fn page(win: &Window, channel_id: &str) -> adw::NavigationPage {
     let tv = adw::ToolbarView::new();
     tv.add_top_bar(&BackBar::new(t("Pinned messages"), Some(&crate::ui::msglist::place(channel_id)), None).hb);
     tv.set_content(Some(&scrolled(&col)));
-    adw::NavigationPage::builder().title(t("Pinned messages")).tag("pins").child(&tv).build()
+    adw::NavigationPage::builder().title(t("Pinned messages")).child(&tv).build()
 }

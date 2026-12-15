@@ -87,7 +87,8 @@ pub fn exe_path() -> String {
 
 /// The login autostart entry that starts FluxCtrl in the background (no window).
 fn set_autostart(on: bool) {
-    if test_mode() {
+    // Test instances only with FLUXCTRL_TEST_AUTOSTART (and a temporary HOME).
+    if test_mode() && crate::hook!("FLUXCTRL_TEST_AUTOSTART").is_err() {
         return;
     }
     let dir = glib::user_config_dir().join("autostart");
@@ -240,6 +241,8 @@ fn main() -> glib::ExitCode {
         let s = data::settings::load();
         let theme = crate::hook!("FLUXCTRL_THEME").unwrap_or(s.theme.clone());
         theme::init("/com/vknxworks/FluxCtrl", &theme, s.wallpaper_colour, s.reduce_transparency);
+        #[cfg(feature = "testhooks")]
+        ui::soak::font("FLUXCTRL_TEST_FONT");
         install_actions(app);
         ui::images::tidy();
         background_changed();
@@ -299,6 +302,12 @@ pub fn activate(app: &adw::Application, pending: Option<Pending>) {
             }
             w.start();
             w.present();
+            // FLUXCTRL_TEST_CLOSE=<s>: closes the window after <s> seconds, as the close button would.
+            #[cfg(feature = "testhooks")]
+            if let Some(secs) = crate::hook!("FLUXCTRL_TEST_CLOSE").ok().and_then(|v| v.parse::<u32>().ok()) {
+                let win = w.widget().clone();
+                glib::timeout_add_seconds_local_once(secs, move || win.close());
+            }
             return;
         }
     };

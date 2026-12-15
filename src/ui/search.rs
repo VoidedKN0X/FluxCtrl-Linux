@@ -31,7 +31,7 @@ pub fn page(win: &Window, guild_id: Option<String>, channel_id: Option<String>) 
     }
     let fsc = gtk::ScrolledWindow::builder().child(&filters).vscrollbar_policy(gtk::PolicyType::Never).build();
     col.append(&fsc);
-    let scope_all = gtk::CheckButton::builder().label(if channel_id.is_some() { t("Search the whole community") } else { t("Search all your conversations and communities") }).active(false).build();
+    let scope_all = gtk::CheckButton::builder().child(&gtk::Label::builder().label(if channel_id.is_some() { t("Search the whole community") } else { t("Search all your conversations and communities") }).wrap(true).xalign(0.0).build()).active(false).build();
     if guild_id.is_some() || channel_id.is_some() {
         col.append(&scope_all);
     }
@@ -122,7 +122,7 @@ pub fn page(win: &Window, guild_id: Option<String>, channel_id: Option<String>) 
     let sub = channel_id.as_deref().map(crate::ui::msglist::place).or(guild_id.as_deref().map(|g| crate::store::with(|s| s.guild_name(g))));
     tv.add_top_bar(&BackBar::new(t("Search"), sub.as_deref(), None).hb);
     tv.set_content(Some(&sc));
-    let p = adw::NavigationPage::builder().title(t("Search")).tag("search").child(&tv).build();
+    let p = adw::NavigationPage::builder().title(t("Search")).child(&tv).build();
     let e2 = entry.clone();
     p.connect_shown(move |_| {
         e2.grab_focus();

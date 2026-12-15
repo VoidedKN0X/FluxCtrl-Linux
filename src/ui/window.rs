@@ -73,6 +73,7 @@ impl Window {
                 }
             }
         });
+        crate::ui::release::watch(&win, &nav);
         let this = Self(Rc::new(Inner { win, nav, toasts, pending: RefCell::new(vec![]) }));
         CURRENT.with(|c| c.replace(Some(this.clone())));
         this.snapshots();
@@ -139,6 +140,27 @@ impl Window {
         self.show_main();
         if lock::enabled() && lock::is_locked() {
             self.show_lock();
+        }
+        // Long runs and large text (FLUXCTRL_TEST_SOAK=<s> with FLUXCTRL_TEST_SOAK_IDS="guild channel dm user",
+        // FLUXCTRL_TEST_FONT / CTRL_FONT_SCALE).
+        #[cfg(feature = "testhooks")]
+        {
+            let ids: Vec<String> = crate::hook!("FLUXCTRL_TEST_SOAK_IDS").unwrap_or_default().split(|c: char| c.is_whitespace() || c == ',').filter(|s| !s.is_empty()).map(str::to_string).collect();
+            let mut targets: Vec<String> = ["tab:chats", "you", "tab:communities", "settings", "tab:inbox", "friends", "newdm", "settings:end", "emoji", "join"].iter().map(|s| s.to_string()).collect();
+            if let [g, c, dm, u, ..] = ids.as_slice() {
+                targets.extend([format!("guild:{g}"), format!("chat:{c}"), format!("members:{g}"), format!("chat:{dm}"), format!("profile:{u}"), format!("pins:{c}"), format!("threads:{c}"), format!("search:{g}"), format!("notif:{g}"), format!("chansheet:{c}")]);
+            }
+            let mut steps: Vec<crate::ui::soak::Step> = vec![];
+            for t in targets {
+                let w = self.clone();
+                let name: &'static str = Box::leak(t.split(':').next().unwrap_or("").to_string().into_boxed_str());
+                steps.push((name, Rc::new(move || {
+                    if crate::session::current().is_some() {
+                        crate::ui::you::open_named(&w, &t);
+                    }
+                })));
+            }
+            crate::ui::soak::start(&self.0.win, "FLUXCTRL_TEST_SOAK", "FLUXCTRL_TEST_FONT", steps);
         }
     }
 
