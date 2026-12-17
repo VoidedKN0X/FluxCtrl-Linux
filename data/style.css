@@ -77,6 +77,7 @@ progressbar > trough > progress { background: var(--accent-bg-color); }
 .pin-dots { color: var(--window-fg-color); }
 .brand { font-weight: 700; font-size: 0.75em; letter-spacing: 2px; color: var(--ctrl-muted); }
 .pin-dots { font-size: 21pt; letter-spacing: 8px; }
+.pin-dots.pin-dots-long { font-size: 14pt; letter-spacing: 4px; }
 .pin-key { min-width: 72px; min-height: 56px; font-size: 16.5pt; border-radius: 999px; }
 
 
@@ -238,3 +239,5 @@ headerbar.ctrl-backbar .square-button image { -gtk-icon-size: 20px; }
 .quick-emoji { min-width: 40px; min-height: 40px; font-size: 16.5pt; padding: 0; border-radius: 999px; }
 .emoji-cell { min-width: 44px; min-height: 44px; font-size: 19.5pt; padding: 0; border-radius: 12px; }
 .emoji-tab { min-width: 40px; min-height: 36px; padding: 0 6px; font-size: 13.5pt; border-radius: 10px; }
+/* Messages above the floating tab bar. */
+toastoverlay.above-bar > toast { margin-bottom: 76px; }

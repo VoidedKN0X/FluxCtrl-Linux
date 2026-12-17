@@ -5,6 +5,7 @@
 pub mod account;
 pub mod backup;
 pub mod keyring;
+pub mod guard;
 pub mod lock;
 pub mod settings;
 
