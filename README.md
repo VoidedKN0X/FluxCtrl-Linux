@@ -1,6 +1,6 @@
 # FluxCtrl for Linux phones
 
-[![Tests](https://github.com/VoidedKN0X/FluxCtrl-Linux/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/VoidedKN0X/FluxCtrl-Linux/actions/workflows/ci.yml)
+[![Tests](https://github.com/VoidedKN0X/FluxCtrl-Linux/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/VoidedKN0X/FluxCtrl-Linux/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/VoidedKN0X/FluxCtrl-Linux?label=release)](https://github.com/VoidedKN0X/FluxCtrl-Linux/releases/latest) [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
 A native client for [Fluxer](https://fluxer.com), the free and open source chat platform for
 friends, groups and communities, made for Linux phones (postmarketOS / Phosh, aarch64 Alpine). Rust
@@ -126,6 +126,43 @@ Calls need the WebKitGTK with WebRTC that [ChatCtrl](https://github.com/VoidedKN
 installs in `/opt/chatctrl/webkit` (with `gst-plugins-good gst-plugins-bad`); everything else works
 without it. `sh install.sh --uninstall` removes FluxCtrl.
 
+## Built by GitHub
+
+**Built by GitHub, not on a personal computer.** Releases are built by [GitHub Actions](.github/workflows/ci.yml)
+from the code in this repository, natively on aarch64 in Alpine edge, after the tests pass; the job that
+builds has no secrets and the job that publishes runs none of the app's code.
+
+**Check a download.** Compare `sha256sum FluxCtrl-Linux-<version>-aarch64-alpine.tar.gz` with the SHA-256 in
+the release notes, and check where it was built with the [GitHub CLI](https://cli.github.com/):
+`gh attestation verify FluxCtrl-Linux-<version>-aarch64-alpine.tar.gz -R VoidedKN0X/FluxCtrl-Linux --signer-workflow VoidedKN0X/ctrl-apk/.github/workflows/app-release.yml`
+(the release workflow is shared by all Ctrl apps and lives in the Ctrl apk repository).
+
+## Privacy
+
+FluxCtrl has no server of its own and no analytics. It only talks to the servers and services you set up or that the app is for, and sends your data, sign-ins and keys nowhere else.
+
+## Security
+
+Found a security problem? Please don't open a public issue: [report it privately](https://github.com/VoidedKN0X/FluxCtrl-Linux/security/advisories/new). [SECURITY.md](SECURITY.md) says what counts, which versions get fixes and how releases are built and protected.
+
+## Not possible on Phosh
+
+Passkeys (WebAuthn) can't be used for signing in on a Linux phone, and single sign-on happens in a
+browser that can't hand the session back: accounts that only have those need a password or an
+authenticator app set on the website. Profile pictures, banners and account security are edited on
+the website (the You page links there). Notifications can't take a typed reply on Phosh, so Reply
+opens the chat. Custom emoji inside a sentence show as `:name:` (a GTK label can't hold pictures in
+its text); emoji on their own and in reactions show as pictures. Animated avatars, emoji and GIFs
+show their first frame. Fluxer's peer-to-peer calls and stage channels aren't joined natively (a
+peer-to-peer call is moved to LiveKit; stages are hidden, as Fluxer advises for clients without
+them), screen sharing isn't offered, and calls need ChatCtrl's WebKitGTK with WebRTC because the
+phone's own WebKitGTK and GStreamer have none; the call window is a window of its own. Push through
+ntfy needs a public ntfy server that the Fluxer server can reach. Android's battery exemptions,
+lock-screen-only notifications and per-channel notification sounds have no counterpart; Phosh
+decides sound and vibration from each notification's urgency and category.
+
+Building from source and testing: see [DEVELOPMENT.md](DEVELOPMENT.md).
+
 ## The Ctrl series
 
 Native apps for self-hosted services and everyday tools, all with the same design. Most of them exist for Android and for Linux phones (postmarketOS / Phosh). The Android apps install from their Releases page or the [CtrlF-Droid](https://github.com/VoidedKN0X/CtrlF-Droid) F-Droid repo, the Linux apps with apk from the [Ctrl apk repository](https://github.com/VoidedKN0X/ctrl-apk).
@@ -185,38 +222,9 @@ Native apps for self-hosted services and everyday tools, all with the same desig
 | WakeCtrl | Keep the screen awake, per app or while charging | [WakeCtrl](https://github.com/VoidedKN0X/WakeCtrl) | – |
 | WrtCtrl | Manage your OpenWrt router | [WrtCtrl](https://github.com/VoidedKN0X/WrtCtrl) | [WrtCtrl-Linux](https://github.com/VoidedKN0X/WrtCtrl-Linux) |
 
-## Built by GitHub
-
-**Built by GitHub, not on a personal computer.** Releases are built by [GitHub Actions](.github/workflows/ci.yml)
-from the code in this repository, natively on aarch64 in Alpine edge, after the tests pass; the job that
-builds has no secrets and the job that publishes runs none of the app's code.
-
-**Check a download.** Compare `sha256sum FluxCtrl-Linux-<version>-aarch64-alpine.tar.gz` with the SHA-256 in
-the release notes, and check where it was built with the [GitHub CLI](https://cli.github.com/):
-`gh attestation verify FluxCtrl-Linux-<version>-aarch64-alpine.tar.gz -R VoidedKN0X/FluxCtrl-Linux --signer-workflow VoidedKN0X/ctrl-apk/.github/workflows/app-release.yml`
-(the release workflow is shared by all Ctrl apps and lives in the Ctrl apk repository).
-
-## Licence
+## License
 
 GPL-3.0-only, like the other Ctrl apps. The call page bundles LiveKit's JavaScript client
 (livekit-client, Apache-2.0, `data/licenses/LICENSE.livekit-client`); the emoji list comes from the
 Unicode Consortium's emoji data (Unicode License v3, `data/licenses/UNICODE-LICENSE.txt`). Fluxer is
 AGPL-3.0 software by its own authors; FluxCtrl only talks to it over its documented API.
-
-## Not possible on Phosh
-
-Passkeys (WebAuthn) can't be used for signing in on a Linux phone, and single sign-on happens in a
-browser that can't hand the session back: accounts that only have those need a password or an
-authenticator app set on the website. Profile pictures, banners and account security are edited on
-the website (the You page links there). Notifications can't take a typed reply on Phosh, so Reply
-opens the chat. Custom emoji inside a sentence show as `:name:` (a GTK label can't hold pictures in
-its text); emoji on their own and in reactions show as pictures. Animated avatars, emoji and GIFs
-show their first frame. Fluxer's peer-to-peer calls and stage channels aren't joined natively (a
-peer-to-peer call is moved to LiveKit; stages are hidden, as Fluxer advises for clients without
-them), screen sharing isn't offered, and calls need ChatCtrl's WebKitGTK with WebRTC because the
-phone's own WebKitGTK and GStreamer have none; the call window is a window of its own. Push through
-ntfy needs a public ntfy server that the Fluxer server can reach. Android's battery exemptions,
-lock-screen-only notifications and per-channel notification sounds have no counterpart; Phosh
-decides sound and vibration from each notification's urgency and category.
-
-Building from source and testing: see [DEVELOPMENT.md](DEVELOPMENT.md).
