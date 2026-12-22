@@ -22,6 +22,7 @@ macro_rules! hook {
     }};
 }
 
+mod plain;
 mod api;
 mod app;
 mod data;

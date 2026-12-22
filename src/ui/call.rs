@@ -221,7 +221,7 @@ fn start_helper(grant: Value) {
         Ok(c) => c,
         Err(e) => {
             if let Some(w) = Window::current() {
-                w.toast(&f("Couldn't open the call window: {e}", &[("e", &e)]));
+                w.toast(&f("Couldn't open the call window: {e}", &[("e", &crate::plain::cause(&e.to_string()))]));
             }
             leave();
             return;

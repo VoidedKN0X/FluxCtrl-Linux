@@ -1019,3 +1019,93 @@ pub fn dispatch(t: &str, d: &Value) {
         events::emit(&e);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Me (1), a guild (g) with a category (c0) holding #general (c1), a direct message (d1).
+    fn store(settings: Value) -> Store {
+        let mut s = Store::default();
+        s.me.id = "1".into();
+        for c in [json!({"id": "c0", "type": 4, "guild_id": "g"}), json!({"id": "c1", "type": 0, "guild_id": "g", "parent_id": "c0"}), json!({"id": "d1", "type": 1})] {
+            let c: Channel = serde_json::from_value(c).unwrap();
+            s.channels.insert(c.id.clone(), c);
+        }
+        let mut g = Guild::default();
+        g.members.insert("1".into(), Member { roles: vec!["r1".into()], ..Member::default() });
+        s.guilds.insert("g".into(), g);
+        for (k, v) in settings.as_object().unwrap() {
+            s.gsettings.insert(k.clone(), serde_json::from_value(v.clone()).unwrap());
+        }
+        s
+    }
+
+    fn msg(channel: &str, extra: Value) -> Message {
+        let mut m = json!({"id": "9", "channel_id": channel, "author": {"id": "2"}, "content": "hi"});
+        for (k, v) in extra.as_object().unwrap() {
+            m[k] = v.clone();
+        }
+        serde_json::from_value(m).unwrap()
+    }
+
+    #[test]
+    fn direct_messages_notify_unless_muted() {
+        let s = store(json!({}));
+        assert!(s.should_notify(&msg("d1", json!({}))));
+        // My own message, and one sent silently.
+        assert!(!s.should_notify(&msg("d1", json!({"author": {"id": "1"}}))));
+        assert!(!s.should_notify(&msg("d1", json!({"flags": 4096}))));
+        let s = store(json!({"": {"channel_overrides": {"d1": {"muted": true}}}}));
+        assert!(!s.should_notify(&msg("d1", json!({}))));
+        // A mute that has run out no longer counts; one that runs on does.
+        let s = store(json!({"": {"channel_overrides": {"d1": {"muted": true, "mute_config": {"end_time": "2020-01-01T00:00:00.000Z"}}}}}));
+        assert!(s.should_notify(&msg("d1", json!({}))));
+        let s = store(json!({"": {"channel_overrides": {"d1": {"muted": true, "mute_config": {"end_time": "2999-01-01T00:00:00.000Z"}}}}}));
+        assert!(!s.should_notify(&msg("d1", json!({}))));
+        // Someone I blocked.
+        let mut s = store(json!({}));
+        s.relationships.insert("2".into(), Relationship { id: "2".into(), kind: 2, ..Relationship::default() });
+        assert!(!s.should_notify(&msg("d1", json!({}))));
+    }
+
+    #[test]
+    fn a_community_notifies_for_mentions_unless_set_otherwise() {
+        let me = json!({"mentions": [{"id": "1"}]});
+        let s = store(json!({}));
+        assert!(!s.should_notify(&msg("c1", json!({}))));
+        assert!(s.should_notify(&msg("c1", me.clone())));
+        assert!(s.should_notify(&msg("c1", json!({"mention_roles": ["r1"]}))));
+        assert!(!s.should_notify(&msg("c1", json!({"mention_roles": ["r2"]}))));
+        assert!(s.should_notify(&msg("c1", json!({"mention_everyone": true}))));
+        // @everyone and roles switched off; my name still counts.
+        let s = store(json!({"g": {"message_notifications": 1, "suppress_everyone": true, "suppress_roles": true}}));
+        assert!(!s.should_notify(&msg("c1", json!({"mention_everyone": true}))));
+        assert!(!s.should_notify(&msg("c1", json!({"mention_roles": ["r1"]}))));
+        assert!(s.should_notify(&msg("c1", me.clone())));
+        // Everything, nothing, and a channel or category that decides for itself.
+        assert!(store(json!({"g": {"message_notifications": 0}})).should_notify(&msg("c1", json!({}))));
+        assert!(!store(json!({"g": {"message_notifications": 2}})).should_notify(&msg("c1", me.clone())));
+        assert!(store(json!({"g": {"message_notifications": 2, "channel_overrides": {"c1": {"message_notifications": 0}}}})).should_notify(&msg("c1", json!({}))));
+        assert!(store(json!({"g": {"message_notifications": 2, "channel_overrides": {"c0": {"message_notifications": 0}, "c1": {"message_notifications": 3}}}})).should_notify(&msg("c1", json!({}))));
+        // Muted: the community, the channel or its category, whatever the message says.
+        for muted in [json!({"muted": true}), json!({"channel_overrides": {"c1": {"muted": true}}}), json!({"channel_overrides": {"c0": {"muted": true}}})] {
+            assert!(!store(json!({"g": muted})).should_notify(&msg("c1", me.clone())));
+        }
+    }
+
+    #[test]
+    fn unread() {
+        let mut s = store(json!({}));
+        for (id, last) in [("c1", "200"), ("d1", "200")] {
+            s.channels.get_mut(id).unwrap().last_message_id = Some(last.into());
+        }
+        // Never opened: news in a direct message, not in a community's old channel.
+        assert!(s.unread("d1") && !s.unread("c1"));
+        for (read, want) in [("199", true), ("200", false)] {
+            s.read.insert("c1".into(), ReadState { last_message_id: Some(read.into()), ..ReadState::default() });
+            assert_eq!(s.unread("c1"), want);
+        }
+    }
+}
