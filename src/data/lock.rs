@@ -497,6 +497,26 @@ fn drop_key() {
     *k = None;
 }
 
+/// Seals `plain` with the lock's key (AES-256-GCM); None while the app is locked or the lock is off.
+pub fn seal(plain: &[u8]) -> Option<Vec<u8>> {
+    let k = KEY.lock().ok().and_then(|k| *k);
+    k.map(|mut k| {
+        let out = aes_seal(&k, plain);
+        guard::wipe(&mut k);
+        out
+    })
+}
+
+/// Opens what [seal] made. `None`: locked (or the lock is off); `Some(None)`: not sealed with this key.
+pub fn open(data: &[u8]) -> Option<Option<Vec<u8>>> {
+    let k = KEY.lock().ok().and_then(|k| *k);
+    k.map(|mut k| {
+        let out = aes_open(&k, data);
+        guard::wipe(&mut k);
+        out
+    })
+}
+
 // ---------- Locking and unlocking the app ----------
 
 /// Locks now: the key leaves memory.

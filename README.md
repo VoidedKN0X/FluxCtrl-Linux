@@ -30,7 +30,9 @@ limits and voice support are its own). Email or username and password; Fluxer's 
 is solved on the phone by itself, on all cores (no puzzle to click); second factor with an
 authenticator code or a backup code; approving a sign-in from a new place by email (FluxCtrl waits
 and continues by itself, with "send again"); creating an account (with the server's terms, date of
-birth); password reset email. The session token lives only in the keyring.
+birth); password reset email. The session token lives only in the keyring; with the app lock
+on it is encrypted there with the lock's key, so it can't be read before FluxCtrl was unlocked (push
+notifications through ntfy still arrive; the live connection starts at the first unlock).
 
 **Chats**: direct messages and groups, newest first, pinned ones on top, with the latest message,
 "typing…", unread marks and mention counts; mark read, mute (for 15 minutes to "until I turn it back
@@ -49,7 +51,7 @@ quotes, headings, small text, lists, spoilers, masked links), mentions of people
 (tap to open), @everyone/@here, custom emoji (big when alone), timestamps (`<t:…>`), replies with the
 original above (tap to jump there), forwarded messages, pictures (tap for full screen with pinch and
 double-tap zoom), videos and audio in GTK's player, files to save, link previews and rich embeds with
-their colour, stickers, polls with voting, reactions (tap to add or remove, emoji picker with your
+their colour (their pictures load only through your instance's media proxy, never from the linked site), stickers, polls with voting, reactions (tap to add or remove, emoji picker with your
 communities' custom emoji, recent ones first), the thread started from a message, system messages
 (joins, pins, calls, renames), day separators and a "NEW" line at the first unread message, and older
 messages as you scroll up. Long press a message for: quick reactions, reply (mention the author or

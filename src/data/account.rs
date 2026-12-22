@@ -37,13 +37,102 @@ pub fn save(a: &Account) {
     let _ = crate::data::write_private(&file(), &serde_json::to_vec_pretty(a).unwrap_or_default());
 }
 
-/// The session token (blocking: the keyring).
+/// What a token sealed with the app lock's key starts with in the keyring.
+const SEALED: &str = "L1:";
+
+/// A sealed token is in the keyring and the app lock hasn't been opened yet in this run.
+static WAITING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn b64() -> base64::engine::GeneralPurpose {
+    base64::engine::general_purpose::STANDARD
+}
+
+fn sealed(token: &str) -> Option<String> {
+    use base64::Engine;
+    crate::data::lock::seal(token.as_bytes()).map(|s| format!("{SEALED}{}", b64().encode(s)))
+}
+
+/// Writes `text` as the keyring's token and reads it back; on any failure the text from before is
+/// put back, so a half-done change never costs the sign-in.
+fn replace_checked(a: &Account, text: &str, old: &str) -> bool {
+    let label = format!("FluxCtrl session ({})", a.username);
+    if crate::data::keyring::put("token", &a.key(), &label, text) && crate::data::keyring::get("token", &a.key()).as_deref() == Some(text) {
+        return true;
+    }
+    let _ = crate::data::keyring::put("token", &a.key(), &label, old);
+    false
+}
+
+/// The session token (blocking: the keyring). With the app lock on, the token in the keyring is
+/// encrypted with the lock's key, so there is none until FluxCtrl has been unlocked ([waiting]).
 pub fn token(a: &Account) -> Option<String> {
-    crate::data::keyring::get("token", &a.key())
+    use base64::Engine;
+    use std::sync::atomic::Ordering;
+    let stored = crate::data::keyring::get("token", &a.key()).filter(|t| !t.trim().is_empty());
+    let Some(stored) = stored else {
+        WAITING.store(false, Ordering::SeqCst);
+        return None;
+    };
+    let Some(body) = stored.strip_prefix(SEALED) else {
+        WAITING.store(false, Ordering::SeqCst);
+        // Saved before tokens were sealed (or before the lock was on): seal it now.
+        if crate::data::lock::enabled() {
+            if let Some(text) = sealed(&stored) {
+                replace_checked(a, &text, &stored);
+            }
+        }
+        return Some(stored);
+    };
+    match b64().decode(body).ok().map(|d| crate::data::lock::open(&d)) {
+        Some(None) => {
+            WAITING.store(true, Ordering::SeqCst);
+            None
+        }
+        Some(Some(plain)) => {
+            WAITING.store(false, Ordering::SeqCst);
+            plain.and_then(|p| String::from_utf8(p).ok())
+        }
+        None => {
+            WAITING.store(false, Ordering::SeqCst);
+            None
+        }
+    }
+}
+
+/// The saved sign-in can't be read until FluxCtrl is unlocked (set by the last [token] call).
+pub fn waiting() -> bool {
+    WAITING.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 pub fn store_token(a: &Account, token: &str) -> bool {
-    crate::data::keyring::put("token", &a.key(), &format!("FluxCtrl session ({})", a.username), token)
+    let text = if crate::data::lock::enabled() {
+        match sealed(token) {
+            Some(t) => t,
+            None => return false,
+        }
+    } else {
+        token.to_string()
+    };
+    crate::data::keyring::put("token", &a.key(), &format!("FluxCtrl session ({})", a.username), &text)
+}
+
+/// Stores the token for the lock's state: sealed with the lock's key (call right after the lock
+/// was turned on), or plain when `plain` (call just BEFORE the lock goes off, while its key is
+/// still there). False when that failed; the token is then as it was. Blocking.
+pub fn rewrap(plain: bool) -> bool {
+    let Some(a) = load() else { return true };
+    let Some(old) = crate::data::keyring::get("token", &a.key()).filter(|t| !t.trim().is_empty()) else { return true };
+    if old.starts_with(SEALED) != plain {
+        return true;
+    }
+    let Some(tok) = token(&a) else { return false };
+    // Reading it may already have sealed it (a token from before the lock sealed tokens).
+    let Some(old) = crate::data::keyring::get("token", &a.key()).filter(|t| !t.trim().is_empty()) else { return false };
+    if old.starts_with(SEALED) != plain {
+        return true;
+    }
+    let text = if plain { Some(tok) } else { sealed(&tok) };
+    text.is_some_and(|t| replace_checked(&a, &t, &old))
 }
 
 /// Forgets the account here (token, push keys, the file).

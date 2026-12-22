@@ -171,7 +171,7 @@ fn embed_widget(host: &Rc<dyn Host>, m: &Message, e: &Embed) -> Option<gtk::Widg
     // A bare image or video link: just the picture.
     if matches!(e.kind.as_str(), "image" | "gifv") && e.title.is_none() {
         let media = e.thumbnail.as_ref().or(e.image.as_ref())?;
-        let src = media.proxy_url.clone().unwrap_or(media.url.clone());
+        let src = api.instance.preview_source(media.proxy_url.as_deref(), &media.url)?;
         let pic = images::picture(api.preview_url(&src, (max_w * 2) as u32, false), media.width.unwrap_or(400), media.height.unwrap_or(300), max_w);
         pic.set_halign(gtk::Align::Start);
         let click = gtk::GestureClick::new();
@@ -230,7 +230,7 @@ fn embed_widget(host: &Rc<dyn Host>, m: &Message, e: &Embed) -> Option<gtk::Widg
     }
     let media = e.image.as_ref().or(e.thumbnail.as_ref().filter(|_| e.kind == "article" || e.kind == "video" || e.description.is_none()));
     if let Some(mi) = media {
-        let src = mi.proxy_url.clone().unwrap_or(mi.url.clone());
+        let src = api.instance.preview_source(mi.proxy_url.as_deref(), &mi.url).unwrap_or_default();
         if !src.is_empty() && crate::data::settings::load().auto_images {
             let pic = images::picture(api.preview_url(&src, (max_w * 2) as u32, false), mi.width.unwrap_or(400), mi.height.unwrap_or(225), max_w - 24);
             pic.set_halign(gtk::Align::Start);

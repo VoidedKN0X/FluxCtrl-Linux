@@ -387,7 +387,17 @@ fn flow_page(win: &Window, title: &str, intro: String, verify_current: bool, ver
 }
 
 pub fn enable(win: &Window) {
-    flow_page(win, t("Choose an app PIN"), f("At least {n} digits, different from your phone's PIN.", &[("n", &PIN_MIN)]), false, false, Rc::new(|pin| Box::pin(async move { rt::run(lock::set_up(pin)).await })));
+    flow_page(win, t("Choose an app PIN"), f("At least {n} digits, different from your phone's PIN.", &[("n", &PIN_MIN)]), false, false, Rc::new(|pin| Box::pin(async move {
+        if !rt::run(lock::set_up(pin)).await {
+            return false;
+        }
+        // The saved sign-in is sealed with the new lock's key; if that can't be done, no lock.
+        if rt::thread(|| crate::data::account::rewrap(false)).await {
+            return true;
+        }
+        rt::run(lock::disable()).await;
+        false
+    })));
 }
 
 pub fn change(win: &Window) {
@@ -396,6 +406,10 @@ pub fn change(win: &Window) {
 
 pub fn disable(win: &Window) {
     flow_page(win, t("Turn off app lock"), t("Enter your app PIN to turn the lock off.").into(), true, true, Rc::new(|_pin| Box::pin(async move {
+        // The sign-in goes back to plain keyring storage while the lock's key is still there.
+        if !rt::thread(|| crate::data::account::rewrap(true)).await {
+            return false;
+        }
         rt::run(lock::disable()).await;
         true
     })));

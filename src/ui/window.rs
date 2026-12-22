@@ -175,11 +175,23 @@ impl Window {
 
     /// Home when signed in, otherwise the sign-in screens.
     pub fn show_main(&self) {
-        if crate::session::current().is_some() {
-            self.0.nav.replace(&[crate::ui::home::page(self)]);
-            self.run_pending();
+        // The lock screen stays on top of whatever is put underneath.
+        let lock_page = self.0.nav.find_page("lock");
+        let signed_in = crate::session::current().is_some();
+        let main = if signed_in {
+            crate::ui::home::page(self)
+        } else if lock::enabled() && lock::is_locked() && crate::data::account::load().is_some() {
+            // Signed in, but the token can only be read after unlocking: nothing to show yet.
+            adw::NavigationPage::builder().title("FluxCtrl").child(&gtk::Box::new(gtk::Orientation::Vertical, 0)).build()
         } else {
-            self.0.nav.replace(&[crate::ui::login::page(self)]);
+            crate::ui::login::page(self)
+        };
+        match lock_page {
+            Some(l) => self.0.nav.replace(&[main, l]),
+            None => self.0.nav.replace(&[main]),
+        }
+        if signed_in {
+            self.run_pending();
         }
     }
 
@@ -205,6 +217,16 @@ impl Window {
     }
 
     pub fn unlocked(&self) {
+        // With the lock on, the saved sign-in only becomes readable now.
+        if crate::session::current().is_none() && crate::data::account::load().is_some() {
+            crate::ensure_session(false);
+        }
+        // A token saved before the lock sealed tokens is sealed now that the lock's key is there.
+        if lock::enabled() {
+            crate::rt::spawn_local(async {
+                let _ = crate::rt::thread(|| crate::data::account::rewrap(false)).await;
+            });
+        }
         crate::events::emit(&crate::events::Event::Lock);
         self.run_pending();
     }

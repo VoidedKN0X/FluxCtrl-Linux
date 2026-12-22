@@ -130,7 +130,7 @@ pub fn window_closed() {
 }
 
 /// Starts the session from the saved account (the token comes from the keyring).
-fn ensure_session(background: bool) {
+pub(crate) fn ensure_session(background: bool) {
     if session::current().is_some() {
         return;
     }
@@ -141,8 +141,13 @@ fn ensure_session(background: bool) {
         if session::current().is_some() {
             return;
         }
+        let waiting = token.is_none() && data::account::waiting();
         if let Some(tok) = token {
             session::start(acc, tok, background);
+        }
+        // Sealed with the app lock's key: the session starts once FluxCtrl is unlocked.
+        if waiting {
+            return;
         }
         if let Some(w) = Window::current() {
             w.show_main();

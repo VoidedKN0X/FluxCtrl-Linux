@@ -108,6 +108,30 @@ pub struct Instance {
     pub proxy_attachments: bool,
 }
 
+impl Instance {
+    /// True when `url` is on one of the instance's own addresses (its media proxy, API or site),
+    /// with the same scheme. Pictures in link previews only load by themselves from these: the
+    /// linked site never learns your address or that you read the message.
+    pub fn serves(&self, url: &str) -> bool {
+        fn parts(u: &str) -> Option<(String, String)> {
+            let (scheme, rest) = u.split_once("://")?;
+            let host = rest.split(['/', '?', '#']).next()?.rsplit('@').next()?.to_ascii_lowercase();
+            (!host.is_empty()).then(|| (scheme.to_ascii_lowercase(), host))
+        }
+        let Some(target) = parts(url) else { return false };
+        [&self.media, &self.api, &self.origin, &self.webapp].iter().any(|own| parts(own).is_some_and(|o| o == target))
+    }
+
+    /// The address a link preview's picture is loaded from: the media proxy's copy, never the
+    /// linked site itself. None: no picture.
+    pub fn preview_source(&self, proxy_url: Option<&str>, url: &str) -> Option<String> {
+        match proxy_url.filter(|p| !p.is_empty()) {
+            Some(p) => Some(p.to_string()),
+            None => self.serves(url).then(|| url.to_string()),
+        }
+    }
+}
+
 /// "fluxer.com" → "https://fluxer.com"; keeps http:// for a local test server.
 pub fn normalise_origin(input: &str) -> String {
     let s = input.trim().trim_end_matches('/');
@@ -373,5 +397,23 @@ mod tests {
         assert_eq!(normalise_origin("https://chat.example.org/app/x"), "https://chat.example.org");
         assert_eq!(enc("👍"), "%F0%9F%91%8D");
         assert_eq!(enc("blob:123"), "blob%3A123");
+    }
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::Instance;
+
+    #[test]
+    fn previews_never_load_from_the_linked_site() {
+        let i = Instance { origin: "https://chat.example.org".into(), api: "https://api.chat.example.org/v1".into(), media: "https://media.chat.example.org".into(), webapp: "https://chat.example.org".into(), ..Default::default() };
+        assert_eq!(i.preview_source(Some("https://media.chat.example.org/external/abc"), "https://tracker.example.net/a.png").as_deref(), Some("https://media.chat.example.org/external/abc"));
+        assert_eq!(i.preview_source(None, "https://tracker.example.net/a.png"), None);
+        assert_eq!(i.preview_source(Some(""), "https://tracker.example.net/a.png"), None);
+        assert_eq!(i.preview_source(None, "https://media.chat.example.org/attachments/1/a.png").as_deref(), Some("https://media.chat.example.org/attachments/1/a.png"));
+        assert!(!i.serves("http://media.chat.example.org/a.png"), "not over plain HTTP");
+        assert!(!i.serves("https://media.chat.example.org.evil.example.net/a.png"));
+        assert!(!i.serves("https://evil.example.net/?https://media.chat.example.org/"));
+        assert!(i.serves("https://user@media.chat.example.org/a.png") && !i.serves("https://media.chat.example.org@evil.example.net/a.png"));
     }
 }
