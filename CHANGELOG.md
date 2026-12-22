@@ -4,6 +4,10 @@ What changed in each release of FluxCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.FluxCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.7 (2026-12-22)
+
+The inbox shows the time of today's messages once instead of twice, and the initials on an avatar without a picture skip brackets and other punctuation. If the call window can't open, the message says why in plain words.
+
 ## v1.0.6 (2026-12-22)
 
 With the app lock on, your sign-in is now stored encrypted with the lock, so nothing can read it before FluxCtrl was unlocked (push notifications through ntfy keep arriving; the live connection starts once you have unlocked FluxCtrl after a restart). Pictures of link previews are only loaded through your instance, never from the linked site, and tapping the open tab goes back to the top.
