@@ -29,7 +29,11 @@ pub fn card(win: &Window, m: &Message, show_place: bool) -> gtk::Widget {
     head.append(&crate::ui::images::user_avatar(&m.author.id, gid.as_deref(), 28));
     head.append(&gtk::Label::builder().label(store::with(|s| s.name(&m.author.id, gid.as_deref()))).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["msg-author"]).build());
     let ts = crate::ui::util::parse_iso(&m.timestamp).unwrap_or(m.ms() / 1000);
-    head.append(&gtk::Label::builder().label(format!("{} {}", crate::ui::util::short(ts), crate::ui::util::clock(ts))).css_classes(["msg-time"]).build());
+    head.append(&gtk::Label::builder().label({
+        // Today `short` is the time itself: once, not "13:32 13:32".
+        let (day, time) = (crate::ui::util::short(ts), crate::ui::util::clock(ts));
+        if day == time { time } else { format!("{day} {time}") }
+    }).css_classes(["msg-time"]).build());
     col.append(&head);
     let text = crate::notify::summary(m);
     let l = gtk::Label::builder().label(&text).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(6).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["msg-text"]).build();

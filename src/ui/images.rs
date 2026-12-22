@@ -111,7 +111,9 @@ pub fn load(url: &str, f: impl FnOnce(Option<gdk::Texture>) + 'static) {
 
 /// A round avatar with initials until the picture arrives.
 pub fn avatar(size: i32, name: &str, url: Option<String>) -> adw::Avatar {
-    let a = adw::Avatar::new(size, Some(name), true);
+    // Its initials come from the words' first characters: "Alex (mod)" is AM, not "A(".
+    let words = name.split_whitespace().map(|w| w.trim_start_matches(|c: char| c.is_ascii_punctuation())).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
+    let a = adw::Avatar::new(size, Some(if words.is_empty() { name } else { &words }), true);
     if let Some(u) = url {
         let weak = a.downgrade();
         load(&u, move |t| {
