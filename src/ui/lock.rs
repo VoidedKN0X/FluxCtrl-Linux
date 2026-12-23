@@ -66,6 +66,8 @@ fn pad(title: &str, on_submit: Rc<dyn Fn(String)>, fingerprint: Option<Rc<dyn Fn
     root.set_valign(gtk::Align::Center);
     root.set_halign(gtk::Align::Center);
     root.set_margin_top(24);
+    root.set_margin_start(20);
+    root.set_margin_end(20);
     root.set_margin_bottom(24);
     let badge = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     badge.add_css_class("lock-badge");
@@ -257,6 +259,9 @@ pub fn lock_screen(win: &Window) {
     let p = pad(t("Unlock FluxCtrl"), submit, fingerprint.clone());
     pad_cell.replace(Some(p.clone()));
     p.set_message(if lock::fingerprint_enabled() && lock::pin_required() { t("Enter your PIN. It's needed after a restart and every 72 hours.") } else { t("Enter your PIN") }, false);
+    if crate::data::reset::failed() {
+        p.set_message(t("Not everything could be deleted, so the app lock stays on. Try again."), true);
+    }
     let w = win.clone();
     p.bottom.append(&flat(t("Forgot PIN?"), move |_| forgot(&w)));
     if lock::lockout_remaining() > 0 {
@@ -271,20 +276,19 @@ pub fn lock_screen(win: &Window) {
     }
 }
 
-/// "Forgot PIN?": the lock goes off and FluxCtrl signs you out here (the session ends on the server
-/// too), so nobody gets into your chats without the PIN. (There is no API to ask for the phone's own
-/// screen lock first; see the README.)
+/// "Forgot PIN?": FluxCtrl signs you out (on the server too, when it answers) and deletes what it keeps
+/// here, then the lock goes off ([crate::data::reset]). Asked twice.
 fn forgot(win: &Window) {
     let w = win.clone();
-    confirm(win.widget(), t("Forgot your PIN?"), t("The PIN can't be recovered. FluxCtrl turns the app lock off and signs you out on this phone; sign in again afterwards."), t("Reset"), true, move || {
+    confirm(win.widget(), t("Forgot your PIN?"), t("The PIN can't be recovered. FluxCtrl will sign you out, delete what it keeps on this phone (your sign-in, saved pictures and its settings) and turn the app lock off. Your account and chats on the server aren't touched."), t("Continue"), true, move || {
         let w2 = w.clone();
-        rt::spawn_local(async move {
-            rt::run(lock::reset()).await;
-            crate::session::sign_out();
-            lock::unlocked();
-            crate::events::emit(&crate::events::Event::Lock);
-            w2.unlocked();
-            w2.show_main();
+        confirm(w.widget(), t("Sign out and delete?"), t("To use FluxCtrl again you sign in with your password."), t("Sign out and delete"), true, move || {
+            let w3 = w2.clone();
+            rt::spawn_local(async move {
+                w3.toast(t("Signing out…"));
+                crate::data::reset::start(crate::session::api()).await;
+                w3.toast(t("Something went wrong"));
+            });
         });
     });
 }
@@ -387,7 +391,7 @@ fn flow_page(win: &Window, title: &str, intro: String, verify_current: bool, ver
 }
 
 pub fn enable(win: &Window) {
-    flow_page(win, t("Choose an app PIN"), f("At least {n} digits, different from your phone's PIN.", &[("n", &PIN_MIN)]), false, false, Rc::new(|pin| Box::pin(async move {
+    flow_page(win, t("Choose an app PIN"), f("At least {n} digits, different from your phone's PIN. If you forget it, resetting the app lock signs you out and deletes what FluxCtrl keeps on this phone.", &[("n", &PIN_MIN)]), false, false, Rc::new(|pin| Box::pin(async move {
         if !rt::run(lock::set_up(pin)).await {
             return false;
         }
@@ -401,7 +405,7 @@ pub fn enable(win: &Window) {
 }
 
 pub fn change(win: &Window) {
-    flow_page(win, t("Change app PIN"), f("At least {n} digits, different from your phone's PIN.", &[("n", &PIN_MIN)]), true, false, Rc::new(|pin| Box::pin(async move { rt::run(lock::change_pin(pin)).await })));
+    flow_page(win, t("Change app PIN"), f("At least {n} digits, different from your phone's PIN. If you forget it, resetting the app lock signs you out and deletes what FluxCtrl keeps on this phone.", &[("n", &PIN_MIN)]), true, false, Rc::new(|pin| Box::pin(async move { rt::run(lock::change_pin(pin)).await })));
 }
 
 pub fn disable(win: &Window) {

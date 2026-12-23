@@ -149,7 +149,7 @@ pub fn guild_icon(guild_id: &str, size: i32) -> gtk::Widget {
         (name, url)
     });
     let initials: String = name.split_whitespace().filter_map(|w| w.chars().next()).take(3).collect();
-    let frame = gtk::Box::builder().css_classes(["guild-icon"]).width_request(size).height_request(size).valign(gtk::Align::Center).halign(gtk::Align::Center).overflow(gtk::Overflow::Hidden).build();
+    let frame = gtk::Box::builder().css_classes(["guild-icon"]).hexpand(false).width_request(size).height_request(size).valign(gtk::Align::Center).halign(gtk::Align::Center).overflow(gtk::Overflow::Hidden).build();
     let label = gtk::Label::builder().label(&initials).hexpand(true).css_classes(["guild-initials"]).build();
     frame.append(&label);
     if let Some(u) = url {

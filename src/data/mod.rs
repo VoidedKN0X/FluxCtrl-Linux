@@ -7,6 +7,7 @@ pub mod backup;
 pub mod keyring;
 pub mod guard;
 pub mod lock;
+pub mod reset;
 pub mod settings;
 
 /// ~/.local/share/fluxctrl (the app lock's state).

@@ -147,6 +147,9 @@ impl Window {
             lock::lock();
         }
         self.show_main();
+        if crate::data::reset::take_notice() {
+            self.toast(crate::i18n::t("FluxCtrl couldn't sign out at the server. End that sign-in from another device, in your Fluxer account's settings."));
+        }
         if lock::enabled() && lock::is_locked() {
             self.show_lock();
         }

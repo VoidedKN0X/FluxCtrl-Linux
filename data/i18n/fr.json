@@ -32,7 +32,7 @@
 "As soon as you leave the app": "Dès que vous quittez l'application",
 "Ask for an app PIN (and optionally your fingerprint) when opening FluxCtrl. Notifications keep arriving while it's locked, without message text.": "Demander un code PIN (et éventuellement votre empreinte) à l'ouverture de FluxCtrl. Les notifications continuent d'arriver pendant le verrouillage, sans le texte des messages.",
 "Asked for by the call window when a call starts": "Demandés par la fenêtre d'appel au début d'un appel",
-"At least {n} digits, different from your phone's PIN.": "Au moins {n} chiffres, différent du code PIN de votre téléphone.",
+"At least {n} digits, different from your phone's PIN. If you forget it, resetting the app lock signs you out and deletes what FluxCtrl keeps on this phone.": "Au moins {n} chiffres, différent du code PIN de votre téléphone. En cas d'oubli, réinitialiser le verrouillage vous déconnecte et efface ce que FluxCtrl garde sur ce téléphone.",
 "At least {n} digits, separate from your phone's PIN": "Au moins {n} chiffres, distinct du code PIN de votre téléphone",
 "Attach files": "Joindre des fichiers",
 "Away": "Absent",
@@ -451,5 +451,14 @@
 "The file or folder doesn't exist": "Le fichier ou le dossier n'existe pas",
 "No permission to read or write there": "Pas d'autorisation de lire ou d'écrire à cet endroit",
 "There's no space left": "Il n'y a plus d'espace libre",
-"The port is already in use": "Le port est déjà utilisé"
+"The port is already in use": "Le port est déjà utilisé",
+"Not everything could be deleted, so the app lock stays on. Try again.": "Tout n'a pas pu être supprimé : le verrouillage reste actif. Réessayez.",
+"Something went wrong": "Une erreur est survenue",
+"Deleting…": "Suppression…",
+"The PIN can't be recovered. FluxCtrl will sign you out, delete what it keeps on this phone (your sign-in, saved pictures and its settings) and turn the app lock off. Your account and chats on the server aren't touched.": "Le code ne peut pas être récupéré. FluxCtrl va vous déconnecter, supprimer ce qu'il conserve sur ce téléphone (votre connexion, les images enregistrées et ses paramètres) et désactiver le verrouillage. Votre compte et vos discussions sur le serveur ne sont pas touchés.",
+"Sign out and delete?": "Se déconnecter et supprimer ?",
+"Sign out and delete": "Déconnecter et supprimer",
+"To use FluxCtrl again you sign in with your password.": "Pour réutiliser FluxCtrl, connectez-vous avec votre mot de passe.",
+"Signing out…": "Déconnexion…",
+"FluxCtrl couldn't sign out at the server. End that sign-in from another device, in your Fluxer account's settings.": "FluxCtrl n'a pas pu se déconnecter du serveur. Mettez fin à cette connexion depuis un autre appareil, dans les paramètres de votre compte Fluxer."
 }

@@ -37,6 +37,18 @@ pub fn put(kind: &str, account: &str, label: &str, secret: &str) -> bool {
     })
 }
 
+/// Deletes every item of this [kind], whoever's it is. True when the keyring answered and has none left.
+pub fn erase(kind: &str) -> bool {
+    let kind = kind.to_string();
+    block(async move {
+        let Ok(kr) = oo7::Keyring::new().await else { return false };
+        let _ = kr.unlock().await;
+        let a = HashMap::from([("application", crate::app_id()), ("kind", kind.as_str())]);
+        let _ = kr.delete(&a).await;
+        kr.search_items(&a).await.is_ok_and(|l| l.is_empty())
+    })
+}
+
 pub fn delete(kind: &str, account: &str) {
     let (kind, account) = (kind.to_string(), account.to_string());
     block(async move {
