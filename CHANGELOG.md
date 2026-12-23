@@ -4,6 +4,10 @@ What changed in each release of FluxCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.FluxCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.9 (2026-12-23)
+
+A channel's topic shows as plain text under its name. The app lock's settings now say correctly that your phone checks the fingerprint.
+
 ## v1.0.8 (2026-12-23)
 
 Forgot PIN: FluxCtrl now deletes your sign-in and what it keeps on the phone before it turns the app lock off, also when it is stopped halfway. Fixed: the names under Communities didn't line up.
