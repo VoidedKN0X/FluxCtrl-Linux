@@ -4,6 +4,10 @@ What changed in each release of FluxCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.FluxCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.8 (2026-12-23)
+
+Forgot PIN: FluxCtrl now deletes your sign-in and what it keeps on the phone before it turns the app lock off, also when it is stopped halfway. Fixed: the names under Communities didn't line up.
+
 ## v1.0.7 (2026-12-22)
 
 The inbox shows the time of today's messages once instead of twice, and the initials on an avatar without a picture skip brackets and other punctuation. If the call window can't open, the message says why in plain words.

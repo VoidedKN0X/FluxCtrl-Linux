@@ -1,6 +1,6 @@
 [package]
 name = "fluxctrl"
-version = "1.0.7"
+version = "1.0.8"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "FluxCtrl for Linux phones: a native Fluxer chat client (GTK4/libadwaita)"

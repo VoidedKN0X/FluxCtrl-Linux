@@ -64,6 +64,12 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.8" date="2026-12-23">
+      <description>
+        <p>Forgot PIN: FluxCtrl now deletes your sign-in and what it keeps on the phone before it turns the app lock off, also when it is stopped halfway. Fixed: the names under Communities didn't line up.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/FluxCtrl-Linux/releases/tag/v1.0.8</url>
+    </release>
     <release version="1.0.7" date="2026-12-22">
       <description>
         <p>The inbox shows the time of today's messages once instead of twice, and the initials on an avatar without a picture skip brackets and other punctuation. If the call window can't open, the message says why in plain words.</p>
