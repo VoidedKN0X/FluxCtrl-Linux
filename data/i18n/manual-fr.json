@@ -220,7 +220,7 @@
 "On {host}. You can change your names later.": "Sur {host}. Vous pourrez changer vos noms plus tard.",
 "Online": "En ligne",
 "Only @mentions": "Uniquement les @mentions",
-"Only strong biometrics such as your fingerprint, checked by the phone's secure hardware. The PIN is still needed after a restart and every 72 hours.": "Uniquement une biométrie forte comme votre empreinte, vérifiée par le matériel sécurisé du téléphone. Le code PIN reste requis après un redémarrage et toutes les 72 heures.",
+"Your fingerprint, checked by the phone itself. The PIN is still needed after a restart and every 72 hours.": "Votre empreinte, vérifiée par le téléphone lui-même. Le code PIN reste nécessaire après un redémarrage et toutes les 72 heures.",
 "Only when the app restarts": "Uniquement au redémarrage de l'application",
 "Only you can see this.": "Vous seul pouvez voir ceci.",
 "Otherwise Enter starts a new line and the arrow sends": "Sinon Entrée crée une nouvelle ligne et la flèche envoie",

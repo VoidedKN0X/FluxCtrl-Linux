@@ -153,6 +153,8 @@ pub fn list_page(win: &Window, channel_id: &str) -> adw::NavigationPage {
 pub fn forum_page(win: &Window, channel_id: &str) -> adw::NavigationPage {
     let col = column();
     let topic = store::with(|s| s.channel(channel_id).and_then(|c| c.topic.clone())).unwrap_or_default();
+    let guild = store::with(|s| s.channel(channel_id).and_then(|c| c.guild_id.clone()));
+    let topic = crate::ui::markdown::plain(&topic, guild.as_deref());
     fill_list(win, &col, channel_id, true);
     let (w, id) = (win.clone(), channel_id.to_string());
     let name = store::with(|s| s.channel(channel_id).and_then(|c| c.name.clone())).unwrap_or_default();

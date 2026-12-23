@@ -346,7 +346,7 @@ impl Chat {
     }
 
     fn update_subtitle(&self, bar: &BackBar) {
-        let (sub, typing) = store::with(|s| {
+        let (sub, typing, topic_in) = store::with(|s| {
             let typing = s.typing_in(&self.channel_id);
             let c = s.channel(&self.channel_id);
             let sub = match c {
@@ -359,8 +359,14 @@ impl Chat {
                 Some(c) => c.topic.clone().unwrap_or_else(|| c.guild_id.as_deref().map(|g| s.guild_name(g)).unwrap_or_default()),
                 None => String::new(),
             };
-            (sub, !typing.is_empty())
+            // (A topic is written with formatting: shown as plain text on one line.)
+            let topic = c.filter(|c| c.topic.is_some() && !c.is_thread() && c.kind != kind::DM && c.kind != kind::GROUP_DM);
+            (sub, !typing.is_empty(), topic.map(|c| c.guild_id.clone()))
         });
+        let sub = match topic_in {
+            Some(guild) => crate::ui::markdown::plain(&sub, guild.as_deref()).split_whitespace().collect::<Vec<_>>().join(" "),
+            None => sub,
+        };
         bar.set_subtitle(if typing { t("typing…") } else { &sub });
     }
 
