@@ -2,6 +2,7 @@
 //! What FluxCtrl keeps: its settings, the signed-in account (the session token only in the keyring),
 //! the app lock, and the settings file for backing up.
 
+pub mod away;
 pub mod account;
 pub mod backup;
 pub mod keyring;

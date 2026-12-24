@@ -213,14 +213,11 @@ fn refused(r: PinResult) -> &'static str {
 
 /// The lock screen over the whole window, until the PIN or a fingerprint unlocks it.
 pub fn lock_screen(win: &Window) {
-    let page_cell: Rc<RefCell<Option<adw::NavigationPage>>> = Rc::new(RefCell::new(None));
     let done = {
-        let (w, pc) = (win.clone(), page_cell.clone());
+        let w = win.clone();
         Rc::new(move || {
             lock::unlocked();
-            if let Some(p) = pc.borrow().as_ref() {
-                close_page(w.nav(), p);
-            }
+            crate::ui::cover::hide(w.widget());
             w.unlocked();
         })
     };
@@ -271,14 +268,16 @@ pub fn lock_screen(win: &Window) {
     if crate::data::reset::failed() {
         p.set_message(t("Not everything could be deleted, so the app lock stays on. Try again."), true);
     }
-    let w = win.clone();
-    p.bottom.append(&flat(t("Forgot PIN?"), move |_| forgot(&w)));
+    let (w, p2) = (win.clone(), Rc::downgrade(&p));
+    p.bottom.append(&flat(t("Forgot PIN?"), move |_| {
+        if let Some(p) = p2.upgrade() {
+            forgot(&w, &p);
+        }
+    }));
     if lock::lockout_remaining() > 0 {
         lockout_ticker(&p);
     }
-    let page = adw::NavigationPage::builder().title(t("Locked")).tag("lock").child(&scrolled(&p.root)).can_pop(false).build();
-    page_cell.replace(Some(page.clone()));
-    win.nav().push(&page);
+    crate::ui::cover::show(win.widget(), &scrolled(&p.root));
     p.root.grab_focus();
     if let Some(fp) = fingerprint {
         glib::idle_add_local_once(move || fp());
@@ -287,19 +286,19 @@ pub fn lock_screen(win: &Window) {
 
 /// "Forgot PIN?": FluxCtrl signs you out (on the server too, when it answers) and deletes what it keeps
 /// here, then the lock goes off ([crate::data::reset]). Asked twice.
-fn forgot(win: &Window) {
-    let w = win.clone();
-    confirm(win.widget(), t("Forgot your PIN?"), t("The PIN can't be recovered. FluxCtrl will sign you out, delete what it keeps on this phone (your sign-in, saved pictures and its settings) and turn the app lock off. Your account and chats on the server aren't touched."), t("Continue"), true, move || {
-        let w2 = w.clone();
-        confirm(w.widget(), t("Sign out and delete?"), t("To use FluxCtrl again you sign in with your password."), t("Sign out and delete"), true, move || {
-            let w3 = w2.clone();
+fn forgot(win: &Window, pad: &Rc<Pad>) {
+    let (w, pad) = (win.clone(), pad.clone());
+    crate::ui::cover::own(|| confirm(win.widget(), t("Forgot your PIN?"), t("The PIN can't be recovered. FluxCtrl will sign you out, delete what it keeps on this phone (your sign-in, saved pictures and its settings) and turn the app lock off. Your account and chats on the server aren't touched."), t("Continue"), true, move || {
+        let pad = pad.clone();
+        crate::ui::cover::own(|| confirm(w.widget(), t("Sign out and delete?"), t("To use FluxCtrl again you sign in with your password."), t("Sign out and delete"), true, move || {
+            let pad = pad.clone();
             rt::spawn_local(async move {
-                w3.toast(t("Signing out…"));
+                pad.set_message(t("Signing out…"), false);
                 crate::data::reset::start(crate::session::api()).await;
-                w3.toast(t("Something went wrong"));
+                pad.set_message(t("Something went wrong"), true);
             });
-        });
-    });
+        }));
+    }));
 }
 
 fn flow_page(win: &Window, title: &str, intro: String, verify_current: bool, verify_only: bool, finish: Rc<dyn Fn(String) -> std::pin::Pin<Box<dyn std::future::Future<Output = bool>>>>) {

@@ -1057,7 +1057,7 @@ impl Chat {
         let can_attach = store::with(|s| self.guild_id.is_none() || s.can(&self.channel_id, perm::ATTACH_FILES));
         attach.set_visible(can_attach);
         row.append(&attach);
-        let view = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).accepts_tab(false).css_classes(["composer-text"]).top_margin(9).bottom_margin(9).left_margin(12).right_margin(12).build();
+        let view = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).accepts_tab(false).css_classes(["composer-text"]).top_margin(12).bottom_margin(12).left_margin(12).right_margin(12).build();
         view.set_input_hints(gtk::InputHints::SPELLCHECK | gtk::InputHints::EMOJI | gtk::InputHints::WORD_COMPLETION);
         let sc = gtk::ScrolledWindow::builder().child(&view).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(140).hexpand(true).css_classes(["composer-field"]).build();
         let placeholder = gtk::Label::builder().label(f("Message {where}", &[("where", &store::with(|s| s.channel(&self.channel_id).map(|c| if c.guild_id.is_some() && !c.is_thread() { format!("#{}", s.channel_title(c)) } else { s.channel_title(c) }).unwrap_or_default()))])).css_classes(["composer-placeholder"]).xalign(0.0).can_target(false).margin_start(14).ellipsize(gtk::pango::EllipsizeMode::End).build();

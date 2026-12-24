@@ -33,6 +33,8 @@ struct Inner {
     nav: adw::NavigationView,
     toasts: adw::ToastOverlay,
     pending: RefCell<Vec<Pending>>,
+    /// The channel on screen when the lock came.
+    viewing: RefCell<Option<String>>,
 }
 
 thread_local! {
@@ -44,7 +46,8 @@ impl Window {
         let nav = adw::NavigationView::new();
         let toasts = adw::ToastOverlay::new();
         toasts.set_child(Some(&nav));
-        let win = adw::ApplicationWindow::builder().application(app).title("FluxCtrl").default_width(400).default_height(800).width_request(360).height_request(294).content(&toasts).build();
+        let win = adw::ApplicationWindow::builder().application(app).title("FluxCtrl").default_width(400).default_height(800).width_request(360).height_request(294).build();
+        crate::ui::cover::install(&win, &toasts);
         if crate::test_mode() {
             win.set_title(Some("FluxCtrl (test)"));
         }
@@ -66,6 +69,7 @@ impl Window {
                 if lock::needs_unlock() {
                     me.show_lock();
                 }
+                crate::data::away::here();
                 // Back in the window: the channel on screen is read now.
                 if let Some(s) = crate::session::current() {
                     if let Some(c) = s.viewing() {
@@ -75,7 +79,7 @@ impl Window {
             }
         });
         crate::ui::release::watch(&win, &nav);
-        let this = Self(Rc::new(Inner { win, nav, toasts, pending: RefCell::new(vec![]) }));
+        let this = Self(Rc::new(Inner { win, nav, toasts, pending: RefCell::new(vec![]), viewing: RefCell::default() }));
         CURRENT.with(|c| c.replace(Some(this.clone())));
         this.snapshots();
         this
@@ -111,6 +115,10 @@ impl Window {
         CURRENT.with(|c| c.borrow().clone())
     }
     pub fn present(&self) {
+        // Locked before it's on the screen again, not once it is.
+        if lock::enabled() && lock::needs_unlock() {
+            self.show_lock();
+        }
         self.0.win.present();
     }
     pub fn widget(&self) -> &adw::ApplicationWindow {
@@ -206,21 +214,14 @@ impl Window {
     }
 
     pub fn show_lock(&self) {
-        if self.0.nav.visible_page().and_then(|p| p.tag()).as_deref() == Some("lock") {
+        if crate::ui::cover::shown(&self.0.win) {
             return;
         }
         lock::lock();
         crate::events::emit(&crate::events::Event::Lock);
-        let mut dialog = self.0.win.visible_dialog();
-        while let Some(d) = dialog {
-            d.force_close();
-            dialog = self.0.win.visible_dialog();
-        }
-        // Chats on screen go.
-        if let Some(h) = self.0.nav.find_page("home") {
-            self.0.nav.pop_to_page(&h);
-        }
+        // The open chat stays, hidden (cover.rs), with what was typed; it doesn't count as being read.
         if let Some(s) = crate::session::current() {
+            self.0.viewing.replace(s.viewing());
             s.set_viewing(None);
         }
         crate::ui::lock::lock_screen(self);
@@ -239,6 +240,10 @@ impl Window {
             });
         }
         crate::events::emit(&crate::events::Event::Lock);
+        if let (Some(s), Some(c)) = (crate::session::current(), self.0.viewing.take()) {
+            s.set_viewing(Some(&c));
+            s.ack(&c);
+        }
         self.run_pending();
     }
 

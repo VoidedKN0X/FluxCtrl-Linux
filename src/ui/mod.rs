@@ -18,6 +18,7 @@ pub mod guilds;
 pub mod home;
 pub mod images;
 pub mod inbox;
+pub mod cover;
 pub mod lock;
 pub mod login;
 pub mod markdown;

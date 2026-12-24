@@ -31,6 +31,15 @@ pub fn page(win: &Window) -> adw::NavigationPage {
         let (w, c) = (win.clone(), col.clone());
         events::on(e, &col, move |_| rebuild_keeping_scroll(&w, &c));
     }
+    // Back from the app PIN's pages: the lock's own rows, and the switch as it really is.
+    let (w, c, first) = (win.clone(), col.downgrade(), std::cell::Cell::new(true));
+    page.connect_showing(move |_| {
+        if !first.replace(false) {
+            if let Some(c) = c.upgrade() {
+                rebuild_keeping_scroll(&w, &c);
+            }
+        }
+    });
     page
 }
 

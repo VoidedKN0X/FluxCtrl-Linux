@@ -226,6 +226,8 @@ headerbar.ctrl-backbar .square-button image { -gtk-icon-size: 20px; }
 .composer { padding: 6px 12px 10px 12px; background: var(--window-bg-color); }
 .composer-row { margin-top: 4px; }
 .composer-field { background: var(--card-bg-color); border-radius: 22px; min-height: 44px; }
+/* (The scrollbar's smallest length made the field higher than its buttons.) */
+.composer-field scrollbar slider { min-height: 16px; }
 .composer-text, .composer-text text { background: transparent; font-size: 11.25pt; }
 .composer-placeholder { color: var(--ctrl-muted); }
 .composer-button { min-width: 44px; min-height: 44px; border-radius: 999px; padding: 0; background: var(--card-bg-color); color: var(--ctrl-muted); }
