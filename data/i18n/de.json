@@ -1,4 +1,10 @@
 {
+"Your sign-in can't be read now": "Deine Anmeldung kann gerade nicht gelesen werden",
+"Try again": "Erneut versuchen",
+"This phone's keyring isn't answering, and it keeps your sign-in. You're not signed out: FluxCtrl goes on by itself when the keyring answers.": "Der Schlüsselbund dieses Telefons antwortet nicht, und er bewahrt deine Anmeldung auf. Du bist nicht abgemeldet: FluxCtrl macht von selbst weiter, sobald er antwortet.",
+"This phone's keyring didn't answer, so the lock is still on. Try again.": "Der Schlüsselbund dieses Telefons hat nicht geantwortet, daher ist die Sperre noch an. Versuche es erneut.",
+"What this phone kept to check your PIN with is gone, so no PIN can be checked. Your PIN isn't wrong. \"Forgot PIN?\" starts over.": "Was dieses Telefon zum Prüfen deiner PIN aufbewahrt hat, ist weg, daher kann keine PIN mehr geprüft werden. Deine PIN ist nicht falsch. Mit „PIN vergessen?“ fängst du neu an.",
+"This phone's keyring didn't answer, so the PIN couldn't be checked. Try again.": "Der Schlüsselbund dieses Telefons hat nicht geantwortet, daher konnte die PIN nicht geprüft werden. Versuche es erneut.",
 "(edited)": "(bearbeitet)",
 "24-hour clock": "24-Stunden-Format",
 "A native client for Fluxer, the free and open chat platform. Sign in on fluxer.com or on a community's own Fluxer server.": "Ein nativer Client für Fluxer, die freie und offene Chat-Plattform. Melde dich auf fluxer.com oder auf dem eigenen Fluxer-Server einer Community an.",

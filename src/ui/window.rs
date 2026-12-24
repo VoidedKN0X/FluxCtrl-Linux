@@ -62,6 +62,7 @@ impl Window {
             if !w.is_active() {
                 lock::left_app();
             } else {
+                crate::data::account::try_now();
                 if lock::needs_unlock() {
                     me.show_lock();
                 }
@@ -189,6 +190,8 @@ impl Window {
         } else if lock::enabled() && lock::is_locked() && crate::data::account::load().is_some() {
             // Signed in, but the token can only be read after unlocking: nothing to show yet.
             adw::NavigationPage::builder().title("FluxCtrl").child(&gtk::Box::new(gtk::Orientation::Vertical, 0)).build()
+        } else if crate::data::account::silent() {
+            crate::ui::login::waiting()
         } else {
             crate::ui::login::page(self)
         };
@@ -226,6 +229,7 @@ impl Window {
         // With the lock on, the saved sign-in only becomes readable now.
         if crate::session::current().is_none() && crate::data::account::load().is_some() {
             crate::ensure_session(false);
+            crate::data::account::try_now();
         }
         // A token saved before the lock sealed tokens is sealed now that the lock's key is there.
         if lock::enabled() {

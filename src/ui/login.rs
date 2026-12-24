@@ -77,6 +77,18 @@ fn show_error(l: &gtk::Label, text: &str) {
     l.set_visible(!text.is_empty());
 }
 
+/// The keyring doesn't answer: never the sign-in page, as you're not signed out.
+pub fn waiting() -> adw::NavigationPage {
+    let p = adw::StatusPage::builder().icon_name("system-lock-screen-symbolic").title(t("Your sign-in can't be read now")).description(t("This phone's keyring isn't answering, and it keeps your sign-in. You're not signed out: FluxCtrl goes on by itself when the keyring answers.")).build();
+    let b = gtk::Button::builder().label(t("Try again")).halign(gtk::Align::Center).css_classes(["pill", "suggested-action"]).build();
+    b.connect_clicked(|_| crate::data::account::try_now());
+    p.set_child(Some(&b));
+    let tv = adw::ToolbarView::new();
+    tv.add_top_bar(&adw::HeaderBar::builder().show_title(false).build());
+    tv.set_content(Some(&p));
+    adw::NavigationPage::builder().title("FluxCtrl").child(&tv).build()
+}
+
 /// The first screen: which Fluxer.
 pub fn page(win: &Window) -> adw::NavigationPage {
     let col = column();

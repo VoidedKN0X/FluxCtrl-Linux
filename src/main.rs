@@ -136,10 +136,39 @@ pub(crate) fn ensure_session(background: bool) {
         return;
     }
     let Some(acc) = data::account::load() else { return };
+    thread_local!(static ASKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    if ASKING.with(|a| a.replace(true)) {
+        return;
+    }
     rt::spawn_local(async move {
-        let a2 = acc.clone();
-        let token = rt::thread(move || data::account::token(&a2)).await;
-        if session::current().is_some() {
+        // The keyring takes longer than two seconds: the window says so (never the sign-in page).
+        let answered = std::rc::Rc::new(std::cell::Cell::new(false));
+        let a = answered.clone();
+        glib::timeout_add_seconds_local_once(2, move || {
+            if !a.get() && session::current().is_none() && !data::lock::is_locked() {
+                data::account::set_silent(true);
+                if let Some(w) = Window::current() {
+                    w.show_main();
+                }
+            }
+        });
+        let mut pause = 5;
+        let token = loop {
+            let a2 = acc.clone();
+            let r = rt::thread(move || data::account::token(&a2)).await;
+            if let Ok(token) = r {
+                break token;
+            }
+            // Asked again after 5 seconds, then ever less often, up to once a minute.
+            data::account::set_silent(true);
+            rt::run(data::account::pause(pause)).await;
+            pause = (pause * 2).min(60);
+        };
+        answered.set(true);
+        data::account::set_silent(false);
+        ASKING.with(|a| a.set(false));
+        // (Signed out meanwhile, or another account.)
+        if session::current().is_some() || data::account::load().map(|a| a.key()) != Some(acc.key()) {
             return;
         }
         let waiting = token.is_none() && data::account::waiting();
@@ -199,7 +228,7 @@ fn install_actions(app: &adw::Application) {
         let Some(acc) = data::account::load() else { return };
         rt::spawn_local(async move {
             let a2 = acc.clone();
-            let Some(tok) = rt::thread(move || data::account::token(&a2)).await else { return };
+            let Ok(Some(tok)) = rt::thread(move || data::account::token(&a2)).await else { return };
             mark_read_remote(api::Api::new(acc.instance.clone(), Some(tok)), id);
         });
     }));

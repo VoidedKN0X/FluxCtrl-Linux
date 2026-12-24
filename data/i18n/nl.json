@@ -1,4 +1,10 @@
 {
+"Your sign-in can't be read now": "Je aanmelding kan nu niet worden gelezen",
+"Try again": "Opnieuw proberen",
+"This phone's keyring isn't answering, and it keeps your sign-in. You're not signed out: FluxCtrl goes on by itself when the keyring answers.": "De sleutelbos van deze telefoon antwoordt niet, en die bewaart je aanmelding. Je bent niet afgemeld: FluxCtrl gaat vanzelf verder als de sleutelbos antwoordt.",
+"This phone's keyring didn't answer, so the lock is still on. Try again.": "De sleutelbos van deze telefoon antwoordde niet, dus de vergrendeling staat nog aan. Probeer het opnieuw.",
+"What this phone kept to check your PIN with is gone, so no PIN can be checked. Your PIN isn't wrong. \"Forgot PIN?\" starts over.": "Wat deze telefoon bewaarde om je pincode mee te controleren is weg, dus geen enkele pincode kan nog worden gecontroleerd. Je pincode is niet fout. Met \"Pincode vergeten?\" begin je opnieuw.",
+"This phone's keyring didn't answer, so the PIN couldn't be checked. Try again.": "De sleutelbos van deze telefoon antwoordde niet, dus de pincode kon niet worden gecontroleerd. Probeer het opnieuw.",
 "(edited)": "(bewerkt)",
 "24-hour clock": "24-uursklok",
 "A native client for Fluxer, the free and open chat platform. Sign in on fluxer.com or on a community's own Fluxer server.": "Een echte app voor Fluxer, het vrije en open chatplatform. Log in op fluxer.com of op de eigen Fluxer-server van een community.",

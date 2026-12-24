@@ -268,13 +268,18 @@ pub fn new_topic() -> String {
 
 fn push_keys(acc: &crate::data::account::Account, create: bool) -> Option<webpush::Keys> {
     let key = acc.key();
-    if let Some(k) = crate::data::keyring::get("webpush", &key).and_then(|v| webpush::Keys::from_secret(&v)) {
+    // Without an answer from the keyring no new keys: the old ones may well be there.
+    let stored = crate::data::keyring::get("webpush", &key).ok()?;
+    if let Some(k) = stored.as_deref().and_then(webpush::Keys::from_secret) {
         return Some(k);
     }
     if !create {
         return None;
     }
     let k = webpush::Keys::generate();
+    if stored.is_none() {
+        return crate::data::keyring::put_new("webpush", &key, "FluxCtrl push keys", &k.to_secret()).and_then(|v| webpush::Keys::from_secret(&v));
+    }
     crate::data::keyring::put("webpush", &key, "FluxCtrl push keys", &k.to_secret()).then_some(k)
 }
 
@@ -430,7 +435,7 @@ pub fn pushed(raw: &str) -> bool {
     let msg = v["message"].as_str().unwrap_or_default();
     let body = if v["encoding"] == "base64" { base64::engine::general_purpose::STANDARD.decode(msg.trim()).unwrap_or_default() } else { msg.as_bytes().to_vec() };
     let Some(acc) = crate::data::account::load() else { return false };
-    let Some(keys) = crate::data::keyring::get("webpush", &acc.key()).and_then(|k| webpush::Keys::from_secret(&k)) else { return false };
+    let Some(keys) = crate::data::keyring::get("webpush", &acc.key()).ok().flatten().and_then(|k| webpush::Keys::from_secret(&k)) else { return false };
     let Some(plain) = webpush::decrypt(&keys, &body) else { return false };
     let Ok(p) = serde_json::from_slice::<Value>(&plain) else { return false };
     handle_push(&p);

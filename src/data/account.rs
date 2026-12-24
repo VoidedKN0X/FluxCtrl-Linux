@@ -56,7 +56,7 @@ fn sealed(token: &str) -> Option<String> {
 /// put back, so a half-done change never costs the sign-in.
 fn replace_checked(a: &Account, text: &str, old: &str) -> bool {
     let label = format!("FluxCtrl session ({})", a.username);
-    if crate::data::keyring::put("token", &a.key(), &label, text) && crate::data::keyring::get("token", &a.key()).as_deref() == Some(text) {
+    if crate::data::keyring::put("token", &a.key(), &label, text) && crate::data::keyring::get("token", &a.key()).ok().flatten().as_deref() == Some(text) {
         return true;
     }
     let _ = crate::data::keyring::put("token", &a.key(), &label, old);
@@ -65,13 +65,14 @@ fn replace_checked(a: &Account, text: &str, old: &str) -> bool {
 
 /// The session token (blocking: the keyring). With the app lock on, the token in the keyring is
 /// encrypted with the lock's key, so there is none until FluxCtrl has been unlocked ([waiting]).
-pub fn token(a: &Account) -> Option<String> {
+/// Err: the keyring didn't answer, so whether you're signed in isn't known.
+pub fn token(a: &Account) -> Result<Option<String>, ()> {
     use base64::Engine;
     use std::sync::atomic::Ordering;
-    let stored = crate::data::keyring::get("token", &a.key()).filter(|t| !t.trim().is_empty());
+    let stored = crate::data::keyring::get("token", &a.key())?.filter(|t| !t.trim().is_empty());
     let Some(stored) = stored else {
         WAITING.store(false, Ordering::SeqCst);
-        return None;
+        return Ok(None);
     };
     let Some(body) = stored.strip_prefix(SEALED) else {
         WAITING.store(false, Ordering::SeqCst);
@@ -81,9 +82,9 @@ pub fn token(a: &Account) -> Option<String> {
                 replace_checked(a, &text, &stored);
             }
         }
-        return Some(stored);
+        return Ok(Some(stored));
     };
-    match b64().decode(body).ok().map(|d| crate::data::lock::open(&d)) {
+    Ok(match b64().decode(body).ok().map(|d| crate::data::lock::open(&d)) {
         Some(None) => {
             WAITING.store(true, Ordering::SeqCst);
             None
@@ -96,7 +97,32 @@ pub fn token(a: &Account) -> Option<String> {
             WAITING.store(false, Ordering::SeqCst);
             None
         }
+    })
+}
+
+/// The keyring hasn't answered (yet): never shown as signed out.
+static SILENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static AGAIN: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+pub fn silent() -> bool {
+    SILENT.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+pub fn set_silent(on: bool) {
+    SILENT.store(on, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// "Try again", or FluxCtrl came back in front.
+pub fn try_now() {
+    if silent() {
+        crate::data::guard::ask_again();
+        AGAIN.notify_one();
     }
+}
+
+/// The pause before the keyring is asked again; [try_now] ends it.
+pub async fn pause(secs: u64) {
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(secs), AGAIN.notified()).await;
 }
 
 /// The saved sign-in can't be read until FluxCtrl is unlocked (set by the last [token] call).
@@ -121,13 +147,14 @@ pub fn store_token(a: &Account, token: &str) -> bool {
 /// still there). False when that failed; the token is then as it was. Blocking.
 pub fn rewrap(plain: bool) -> bool {
     let Some(a) = load() else { return true };
-    let Some(old) = crate::data::keyring::get("token", &a.key()).filter(|t| !t.trim().is_empty()) else { return true };
+    let Ok(old) = crate::data::keyring::get("token", &a.key()) else { return false };
+    let Some(old) = old.filter(|t| !t.trim().is_empty()) else { return true };
     if old.starts_with(SEALED) != plain {
         return true;
     }
-    let Some(tok) = token(&a) else { return false };
+    let Ok(Some(tok)) = token(&a) else { return false };
     // Reading it may already have sealed it (a token from before the lock sealed tokens).
-    let Some(old) = crate::data::keyring::get("token", &a.key()).filter(|t| !t.trim().is_empty()) else { return false };
+    let Some(old) = crate::data::keyring::get("token", &a.key()).ok().flatten().filter(|t| !t.trim().is_empty()) else { return false };
     if old.starts_with(SEALED) != plain {
         return true;
     }
