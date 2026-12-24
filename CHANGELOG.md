@@ -4,6 +4,13 @@ What changed in each release of FluxCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.FluxCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.13 (2026-12-25)
+
+the app lock now covers everything of FluxCtrl, open dialogs included. After unlocking, the open chat and a half-typed message are still there.
+Fixed: Settings now shows the rows of the app lock right after you turn it on or off, and the switch stays right when you cancel choosing a PIN.
+Fixed: opening a menu no longer counts as leaving the app, so it doesn't lock FluxCtrl.
+Fixed: the empty message field is as high as one line again.
+
 ## v1.0.12 (2026-12-24)
 
 chats and channels open at the newest message. With large text the last message could stay cut off until something changed on the page.
