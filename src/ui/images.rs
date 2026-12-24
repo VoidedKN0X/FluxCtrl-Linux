@@ -182,6 +182,50 @@ pub fn emoji_image(id: &str, size: i32) -> gtk::Image {
     img
 }
 
+/// Pictures in messages load by themselves now (the setting, and mobile data).
+pub fn auto_load() -> bool {
+    match crate::data::settings::load().media() {
+        "tap" => false,
+        "wifi" => !gtk::gio::NetworkMonitor::default().is_network_metered(),
+        _ => true,
+    }
+}
+
+/// [picture], or its place with "Tap to load" when pictures don't load by themselves. [cover]: the
+/// text of a spoiler's or sensitive picture's cover. Tapping the shown picture calls [open].
+pub fn message_picture(url: String, w: u32, h: u32, max_w: i32, cover: Option<&str>, open: impl Fn() + 'static) -> gtk::Overlay {
+    let o = gtk::Overlay::builder().halign(gtk::Align::Start).build();
+    let auto = auto_load();
+    let pic = if auto {
+        picture(url.clone(), w, h, max_w)
+    } else {
+        let (pw, ph) = fit(w, h, max_w, 320);
+        gtk::Picture::builder().width_request(pw).height_request(ph).can_shrink(true).content_fit(gtk::ContentFit::Cover).css_classes(["media"]).build()
+    };
+    let click = gtk::GestureClick::new();
+    click.connect_released(move |_, _, _, _| open());
+    pic.add_controller(click);
+    o.set_child(Some(&pic));
+    if cover.is_some() || !auto {
+        let b = gtk::Button::builder().label(cover.unwrap_or(crate::i18n::t("Tap to load"))).css_classes([if cover.is_some() { "spoiler-cover" } else { "load-cover" }]).build();
+        let weak = pic.downgrade();
+        b.connect_clicked(move |b| {
+            b.set_visible(false);
+            if auto {
+                return;
+            }
+            let weak = weak.clone();
+            load(&url, move |t| {
+                if let (Some(p), Some(t)) = (weak.upgrade(), t) {
+                    p.set_paintable(Some(&t));
+                }
+            });
+        });
+        o.add_overlay(&b);
+    }
+    o
+}
+
 /// A picture that fills [w]×[h] (scaled down to fit [max_w]), loaded on demand.
 pub fn picture(url: String, w: u32, h: u32, max_w: i32) -> gtk::Picture {
     let (pw, ph) = fit(w, h, max_w, 320);

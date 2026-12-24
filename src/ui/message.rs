@@ -23,7 +23,9 @@ pub trait Host {
     fn react(&self, msg: &Message, emoji: &crate::api::types::Emoji, add: bool);
     fn menu(&self, anchor: &gtk::Widget, msg: &Message);
     fn pick_reaction(&self, anchor: &gtk::Widget, msg: &Message);
-    fn open_image(&self, url: String, name: String);
+    fn open_image(&self, msg: &Message, url: String, name: String);
+    /// A GIF that came as a video: plays round and round.
+    fn open_gif(&self, url: String);
     fn open_thread(&self, thread_id: &str);
     fn open_profile(&self, user_id: &str);
     fn width(&self) -> i32;
@@ -117,30 +119,23 @@ fn attachment_widget(host: &Rc<dyn Host>, m: &Message, a: &Attachment) -> gtk::W
         return file_row("mail-attachment-symbolic", &a.filename, t("This file has expired")).upcast();
     }
     let reveal = crate::data::settings::load().reveal_spoilers;
-    if a.is_image() && crate::data::settings::load().auto_images {
+    if a.is_image() {
         let (w, h) = (a.width.unwrap_or(400), a.height.unwrap_or(300));
         let max_w = host.width().clamp(160, 420);
         let preview = api.as_ref().map(|api| api.preview_url(&url, (max_w as u32 * 2).min(w.max(1)), a.content_type.as_deref() == Some("image/png"))).unwrap_or(url.clone());
-        let pic = images::picture(preview, w, h, max_w);
-        let o = gtk::Overlay::new();
-        o.set_child(Some(&pic));
-        o.set_halign(gtk::Align::Start);
-        if (a.spoiler() || a.flags & (1 << 4) != 0) && !reveal {
-            let cover = gtk::Button::builder().label(if a.spoiler() { t("Spoiler · tap to show") } else { t("Sensitive · tap to show") }).css_classes(["spoiler-cover"]).build();
-            cover.connect_clicked(|b| b.set_visible(false));
-            o.add_overlay(&cover);
-        }
-        let click = gtk::GestureClick::new();
-        let (h, u, n) = (host.clone(), url.clone(), a.filename.clone());
-        click.connect_released(move |_, _, _, _| h.open_image(u.clone(), n.clone()));
-        pic.add_controller(click);
-        return o.upcast();
+        let cover = match (reveal, a.spoiler(), a.flags & (1 << 4) != 0) {
+            (false, true, _) => Some(t("Spoiler · tap to show")),
+            (false, _, true) => Some(t("Sensitive · tap to show")),
+            _ => None,
+        };
+        let (hs, msg, u, n) = (host.clone(), m.clone(), url.clone(), a.filename.clone());
+        return images::message_picture(preview, w, h, max_w, cover, move || hs.open_image(&msg, u.clone(), n.clone())).upcast();
     }
     if a.is_video() || a.is_audio() {
         let row = file_row(if a.is_video() { "camera-video-symbolic" } else { "audio-volume-high-symbolic" }, &a.filename, &crate::ui::util::size(a.size));
         let b = gtk::Button::builder().child(&row).css_classes(["flat", "file-button"]).build();
-        let (h, u, n) = (host.clone(), url.clone(), a.filename.clone());
-        b.connect_clicked(move |_| h.open_image(u.clone(), n.clone()));
+        let (h, msg, u, n) = (host.clone(), m.clone(), url.clone(), a.filename.clone());
+        b.connect_clicked(move |_| h.open_image(&msg, u.clone(), n.clone()));
         return b.upcast();
     }
     let row = file_row("text-x-generic-symbolic", &a.filename, &crate::ui::util::size(a.size));
@@ -172,12 +167,16 @@ fn embed_widget(host: &Rc<dyn Host>, m: &Message, e: &Embed) -> Option<gtk::Widg
     if matches!(e.kind.as_str(), "image" | "gifv") && e.title.is_none() {
         let media = e.thumbnail.as_ref().or(e.image.as_ref())?;
         let src = api.instance.preview_source(media.proxy_url.as_deref(), &media.url)?;
-        let pic = images::picture(api.preview_url(&src, (max_w * 2) as u32, false), media.width.unwrap_or(400), media.height.unwrap_or(300), max_w);
-        pic.set_halign(gtk::Align::Start);
-        let click = gtk::GestureClick::new();
-        let (h, u) = (host.clone(), src.clone());
-        click.connect_released(move |_, _, _, _| h.open_image(u.clone(), String::from("image")));
-        pic.add_controller(click);
+        // (A GIF comes as a video: its still picture here, moving when opened.)
+        let gif = (e.kind == "gifv").then(|| e.video.as_ref().and_then(|v| api.instance.preview_source(v.proxy_url.as_deref(), &v.url))).flatten();
+        let (h, msg, u, is_gif) = (host.clone(), m.clone(), src.clone(), gif.is_some());
+        let pic = images::message_picture(api.preview_url(&src, (max_w * 2) as u32, false), media.width.unwrap_or(400), media.height.unwrap_or(300), max_w, None, move || match &gif {
+            Some(v) => h.open_gif(v.clone()),
+            None => h.open_image(&msg, u.clone(), String::from("image")),
+        });
+        if is_gif {
+            pic.add_overlay(&gtk::Label::builder().label("GIF").css_classes(["chip", "media-tag"]).halign(gtk::Align::Start).valign(gtk::Align::End).can_target(false).build());
+        }
         return Some(pic.upcast());
     }
     let card = vbox(4);
@@ -231,13 +230,9 @@ fn embed_widget(host: &Rc<dyn Host>, m: &Message, e: &Embed) -> Option<gtk::Widg
     let media = e.image.as_ref().or(e.thumbnail.as_ref().filter(|_| e.kind == "article" || e.kind == "video" || e.description.is_none()));
     if let Some(mi) = media {
         let src = api.instance.preview_source(mi.proxy_url.as_deref(), &mi.url).unwrap_or_default();
-        if !src.is_empty() && crate::data::settings::load().auto_images {
-            let pic = images::picture(api.preview_url(&src, (max_w * 2) as u32, false), mi.width.unwrap_or(400), mi.height.unwrap_or(225), max_w - 24);
-            pic.set_halign(gtk::Align::Start);
-            let click = gtk::GestureClick::new();
-            let (h, u) = (host.clone(), src.clone());
-            click.connect_released(move |_, _, _, _| h.open_image(u.clone(), String::from("image")));
-            pic.add_controller(click);
+        if !src.is_empty() {
+            let (h, msg, u) = (host.clone(), m.clone(), src.clone());
+            let pic = images::message_picture(api.preview_url(&src, (max_w * 2) as u32, false), mi.width.unwrap_or(400), mi.height.unwrap_or(225), max_w - 24, None, move || h.open_image(&msg, u.clone(), String::from("image")));
             card.append(&pic);
         }
     }
@@ -285,8 +280,12 @@ fn system_text(m: &Message, guild: Option<&str>) -> Option<(String, &'static str
         mtype::USER_JOIN => (f("{who} joined the community", &[("who", &who)]), "fluxctrl-groups-symbolic"),
         mtype::THREAD_CREATED => (f("{who} started a thread: {name}", &[("who", &who), ("name", &m.content)]), "fluxctrl-thread-symbolic"),
         12 => (f("{who} followed an announcement channel", &[("who", &who)]), "fluxctrl-megaphone-symbolic"),
+        8..=11 => (f("{who} boosted the community!", &[("who", &who)]), "starred-symbolic"),
+        24 => (t("AutoMod blocked a message.").to_string(), "dialog-warning-symbolic"),
         46 => (t("A poll ended").to_string(), "object-select-symbolic"),
-        _ => return None,
+        // Commands: messages with a text of their own.
+        20 | 23 => return None,
+        _ => (t("A system message FluxCtrl can't show.").to_string(), "dialog-information-symbolic"),
     })
 }
 
@@ -317,7 +316,10 @@ pub fn row(host: &Rc<dyn Host>, m: &Message, first: bool, pending: bool) -> gtk:
         }
     }
     // The picture column (or the time on hover-less continuation rows: empty space).
-    if first {
+    let compact = crate::data::settings::load().compact;
+    if compact {
+        // No pictures: every message says who wrote it instead.
+    } else if first {
         let av = images::user_avatar(&m.author.id, g.as_deref(), 36);
         av.set_valign(gtk::Align::Start);
         let b = gtk::Button::builder().child(&av).css_classes(["flat", "avatar-button"]).valign(gtk::Align::Start).build();
@@ -332,7 +334,7 @@ pub fn row(host: &Rc<dyn Host>, m: &Message, first: bool, pending: bool) -> gtk:
     if let Some(q) = reply_quote(host, m) {
         col.append(&q);
     }
-    if first || m.kind == mtype::REPLY {
+    if first || compact || m.kind == mtype::REPLY {
         col.append(&header(host.as_ref(), m));
     }
     // Custom emoji only: shown as pictures.

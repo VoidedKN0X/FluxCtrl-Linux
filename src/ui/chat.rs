@@ -44,13 +44,28 @@ pub struct Chat {
     stick: Cell<bool>,
 }
 
+#[derive(Clone)]
+struct Attach {
+    name: String,
+    mime: String,
+    bytes: Vec<u8>,
+    spoiler: bool,
+}
+
+impl Attach {
+    /// The name it's sent under: a spoiler starts with SPOILER_.
+    fn sent_name(&self) -> String {
+        if self.spoiler && !self.name.starts_with("SPOILER_") { format!("SPOILER_{}", self.name) } else { self.name.clone() }
+    }
+}
+
 struct Composer {
     view: gtk::TextView,
     send: gtk::Button,
     reply: RefCell<Option<Message>>,
     reply_ping: Cell<bool>,
     editing: RefCell<Option<Message>>,
-    files: RefCell<Vec<(String, String, Vec<u8>)>>,
+    files: RefCell<Vec<Attach>>,
     bar: gtk::Box,
     bar_label: gtk::Label,
     ping: gtk::ToggleButton,
@@ -64,6 +79,10 @@ struct ChatHost(Rc<Chat>);
 
 thread_local! {
     static OPEN: RefCell<Vec<std::rc::Weak<Chat>>> = const { RefCell::new(vec![]) };
+    /// Age-restricted channels you chose to enter, until FluxCtrl stops.
+    static NSFW_OK: RefCell<std::collections::HashSet<String>> = RefCell::new(std::collections::HashSet::new());
+    /// Channel → when you may write there again (slow mode; Unix milliseconds).
+    static COOLDOWN: RefCell<HashMap<String, i64>> = RefCell::new(HashMap::new());
 }
 
 impl Host for ChatHost {
@@ -96,8 +115,21 @@ impl Host for ChatHost {
         let (w, m) = (self.0.win.clone(), msg.clone());
         crate::ui::emoji::pick(&self.0.win, anchor, self.0.guild_id.as_deref(), move |e| react(&w, &m.channel_id, &m.id, &e, true));
     }
-    fn open_image(&self, url: String, name: String) {
-        crate::ui::viewer::open(&self.0.win, &url, &name);
+    fn open_image(&self, msg: &Message, url: String, name: String) {
+        // With the message's other pictures and videos to swipe to.
+        let items: Vec<crate::ui::viewer::Item> = msg
+            .attachments
+            .iter()
+            .filter(|a| (a.is_image() || a.is_video()) && !a.expired)
+            .filter_map(|a| Some(crate::ui::viewer::Item { url: a.proxy_url.clone().or(a.url.clone())?, web: a.url.clone(), name: a.filename.clone(), video: a.is_video(), gif: false }))
+            .collect();
+        match items.iter().position(|i| i.url == url) {
+            Some(at) => crate::ui::viewer::open_items(&self.0.win, items, at),
+            None => crate::ui::viewer::open(&self.0.win, &url, &name),
+        }
+    }
+    fn open_gif(&self, url: String) {
+        crate::ui::viewer::open_items(&self.0.win, vec![crate::ui::viewer::Item { url, web: None, name: "animation.mp4".into(), video: true, gif: true }], 0);
     }
     fn open_thread(&self, thread_id: &str) {
         open(&self.0.win, thread_id, false);
@@ -158,6 +190,14 @@ pub fn open(win: &Window, channel_id: &str, reply: bool) {
         });
         return;
     };
+    if ch.nsfw && !NSFW_OK.with(|n| n.borrow().contains(channel_id)) {
+        let (w, id) = (win.clone(), channel_id.to_string());
+        confirm(win.widget(), t("Age-restricted channel"), t("This channel may contain content for adults (18+). Continue only if you're old enough to see it."), t("Continue"), false, move || {
+            NSFW_OK.with(|n| n.borrow_mut().insert(id.clone()));
+            open(&w, &id, reply);
+        });
+        return;
+    }
     if matches!(ch.kind, kind::FORUM | kind::MEDIA | kind::LINK) {
         crate::ui::guilds::open_channel(win, &ch);
         return;
@@ -235,6 +275,16 @@ fn page(win: &Window, ch: Channel, reply: bool) -> adw::NavigationPage {
         }
     });
     let body = vbox(0);
+    // Who is in this conversation's call or voice channel.
+    let in_call = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["in-call"]).visible(false).build();
+    chat.update_call(&in_call);
+    body.append(&in_call);
+    let (c2, l2) = (Rc::downgrade(&chat), in_call.clone());
+    events::on(Kind::Voice, &in_call, move |_| {
+        if let Some(c) = c2.upgrade() {
+            c.update_call(&l2);
+        }
+    });
     body.append(&overlay);
     body.append(&typing_label);
     let can_send = store::with(|s| s.can_send(&ch.id));
@@ -368,6 +418,20 @@ impl Chat {
             None => sub,
         };
         bar.set_subtitle(if typing { t("typing…") } else { &sub });
+    }
+
+    fn update_call(&self, l: &gtk::Label) {
+        let names: Vec<String> = store::with(|s| {
+            let mut ids: Vec<&str> = vec![];
+            for v in s.voice.get(&self.channel_id).into_iter().flatten() {
+                if let Some(u) = v.user_id.as_deref().filter(|u| !ids.contains(u)) {
+                    ids.push(u);
+                }
+            }
+            ids.iter().map(|u| s.name(u, self.guild_id.as_deref())).collect()
+        });
+        l.set_visible(!names.is_empty());
+        l.set_label(&f("In the call: {names}", &[("names", &names.join(", "))]));
     }
 
     fn update_typing(&self) {
@@ -1190,14 +1254,14 @@ impl Chat {
             self.win.toast(&f("{name} is bigger than this server allows ({size}).", &[("name", &name), ("size", &crate::ui::util::size(max))]));
             return;
         }
-        c.files.borrow_mut().push((name, mime, bytes));
+        c.files.borrow_mut().push(Attach { name, mime, bytes, spoiler: false });
         self.draw_files(&c);
     }
 
     fn draw_files(self: &Rc<Self>, c: &Rc<Composer>) {
         clear(&c.files_box);
         let files = c.files.borrow().clone();
-        for (i, (name, mime, bytes)) in files.iter().enumerate() {
+        for (i, Attach { name, mime, bytes, spoiler }) in files.iter().enumerate() {
             let chip = hbox(4);
             chip.add_css_class("file-chip");
             if mime.starts_with("image/") {
@@ -1209,6 +1273,16 @@ impl Chat {
                 }
             }
             chip.append(&gtk::Label::builder().label(name).max_width_chars(14).ellipsize(gtk::pango::EllipsizeMode::Middle).build());
+            let eye = |on: bool| if on { "view-conceal-symbolic" } else { "view-reveal-symbolic" };
+            let sp = gtk::ToggleButton::builder().icon_name(eye(*spoiler)).active(*spoiler).tooltip_text(t("Mark as spoiler")).css_classes(["flat", "circular"]).build();
+            let c2 = c.clone();
+            sp.connect_toggled(move |b| {
+                b.set_icon_name(eye(b.is_active()));
+                if let Some(a) = c2.files.borrow_mut().get_mut(i) {
+                    a.spoiler = b.is_active();
+                }
+            });
+            chip.append(&sp);
             let x = gtk::Button::builder().icon_name("window-close-symbolic").tooltip_text(t("Remove")).css_classes(["flat", "circular"]).build();
             let (me, c2) = (Rc::downgrade(self), c.clone());
             x.connect_clicked(move |_| {
@@ -1289,6 +1363,21 @@ impl Chat {
             });
             return;
         }
+        // Slow mode: not yet (your text and files stay where they are).
+        let slow = store::with(|s| match s.channel(&self.channel_id) {
+            Some(ch) if ch.rate_limit_per_user > 0 && !s.can(&self.channel_id, perm::MANAGE_MESSAGES) && !s.can(&self.channel_id, perm::BYPASS_SLOWMODE) => ch.rate_limit_per_user,
+            _ => 0,
+        });
+        if slow > 0 {
+            let now = glib::real_time() / 1000;
+            let until = COOLDOWN.with(|c| c.borrow().get(&self.channel_id).copied()).unwrap_or(0);
+            if now < until {
+                self.win.toast(&f("Slow mode: wait {n} s", &[("n", &((until - now) / 1000 + 1))]));
+                c.files.replace(files);
+                return;
+            }
+            COOLDOWN.with(|c| c.borrow_mut().insert(self.channel_id.clone(), now + slow * 1000));
+        }
         let nonce = format!("{}", (crate::data::now() as u64) << 22 | (rand::random::<u32>() as u64 & 0x3FFFFF));
         let mut body = json!({"content": text, "nonce": nonce});
         let reply = c.reply.borrow_mut().take();
@@ -1311,7 +1400,7 @@ impl Chat {
             content: text.clone(),
             timestamp: glib::DateTime::now_utc().ok().and_then(|d| d.format_iso8601().ok()).map(|s| s.to_string()).unwrap_or_default(),
             referenced_message: reply.map(Box::new),
-            attachments: files.iter().enumerate().map(|(i, (n, m, b))| crate::api::types::Attachment { id: i.to_string(), filename: n.clone(), content_type: Some(m.clone()), size: b.len() as u64, url: Some(String::new()), expired: true, ..Default::default() }).collect(),
+            attachments: files.iter().enumerate().map(|(i, a)| crate::api::types::Attachment { id: i.to_string(), filename: a.name.clone(), content_type: Some(a.mime.clone()), size: a.bytes.len() as u64, url: Some(String::new()), expired: true, ..Default::default() }).collect(),
             ..Default::default()
         };
         self.pending.borrow_mut().push((nonce.clone(), local));
@@ -1324,6 +1413,7 @@ impl Chat {
                 session::call(move |a| async move { a.post(&path, &body).await }).await
             } else {
                 let mut payload = body;
+                let files: Vec<(String, String, Vec<u8>)> = files.into_iter().map(|a| (a.sent_name(), a.mime, a.bytes)).collect();
                 payload["attachments"] = json!(files.iter().enumerate().map(|(i, (n, _, _))| json!({"id": i, "filename": n})).collect::<Vec<_>>());
                 session::call(move |a| async move { a.request(reqwest::Method::POST, &path, crate::api::Body::Multipart(payload, files), &[]).await }).await
             };
@@ -1337,6 +1427,10 @@ impl Chat {
                     }
                 }
                 Err(e) => {
+                    // It wasn't sent: slow mode doesn't count it.
+                    if slow > 0 {
+                        COOLDOWN.with(|c| c.borrow_mut().remove(&me.channel_id));
+                    }
                     me.pending.borrow_mut().retain(|(k, _)| *k != nonce);
                     me.clone().render_all();
                     me.win.toast(&e.text());
@@ -1395,15 +1489,15 @@ impl Chat {
             }
             if let Some(g) = &self.guild_id {
                 if store::with(|s| s.can(&self.channel_id, perm::MENTION_EVERYONE)) {
-                    for w in ["everyone", "here"] {
+                    for (w, what) in [("everyone", t("Notify everyone in this channel")), ("here", t("Notify everyone online in this channel"))] {
                         if w.starts_with(&q) {
-                            items.push((gtk::Label::new(Some(&format!("@{w}"))).upcast(), format!("@{w} ")));
+                            items.push((two_lines(&format!("@{w}"), what), format!("@{w} ")));
                         }
                     }
                 }
                 let roles: Vec<(String, String)> = store::with(|s| s.guilds.get(g).map(|g| g.roles.iter().filter(|r| r.mentionable && r.id != g.props.id && r.name.to_lowercase().contains(&q)).map(|r| (r.id.clone(), r.name.clone())).take(3).collect()).unwrap_or_default());
                 for (id, name) in roles {
-                    items.push((gtk::Label::new(Some(&format!("@{name}"))).upcast(), format!("<@&{id}> ")));
+                    items.push((two_lines(&format!("@{name}"), t("Role")), format!("<@&{id}> ")));
                 }
                 // Ask the Gateway for members FluxCtrl hasn't seen.
                 if q.len() >= 2 {
@@ -1455,6 +1549,14 @@ impl Chat {
 }
 
 /// "Online", "Away", "Do not disturb", "Offline"
+/// A suggestion with what it does under it.
+fn two_lines(title: &str, sub: &str) -> gtk::Widget {
+    let v = vbox(0);
+    v.append(&gtk::Label::builder().label(title).xalign(0.0).build());
+    v.append(&gtk::Label::builder().label(sub).xalign(0.0).wrap(true).css_classes(["msg-time"]).build());
+    v.upcast()
+}
+
 pub fn status_text(s: &str) -> String {
     match s {
         "online" => t("Online"),

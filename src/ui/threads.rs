@@ -29,6 +29,13 @@ fn remember(list: &[Channel]) {
     });
 }
 
+fn tag_name(t: &crate::api::types::ForumTag) -> String {
+    match t.emoji_name.as_deref().filter(|e| !e.is_empty() && t.emoji_id.is_none()) {
+        Some(e) => format!("{e} {}", t.name),
+        None => t.name.clone(),
+    }
+}
+
 fn thread_row(win: &Window, c: &Channel, first: Option<&Message>) -> gtk::Widget {
     let col = vbox(4);
     col.add_css_class("msg-card");
@@ -42,6 +49,18 @@ fn thread_row(win: &Window, c: &Channel, first: Option<&Message>) -> gtk::Widget
         head.append(&gtk::Box::builder().css_classes(["unread-dot"]).valign(gtk::Align::Center).build());
     }
     col.append(&head);
+    // A post's tags.
+    let tags: Vec<String> = store::with(|s| {
+        let all = c.parent_id.as_deref().and_then(|p| s.channel(p)).and_then(|p| p.available_tags.clone()).unwrap_or_default();
+        c.applied_tags.iter().flatten().filter_map(|id| all.iter().find(|t| t.id == *id)).map(tag_name).collect()
+    });
+    if !tags.is_empty() {
+        let w = adw::WrapBox::builder().child_spacing(6).line_spacing(6).build();
+        for n in &tags {
+            w.append(&gtk::Label::builder().label(n).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["chip"]).build());
+        }
+        col.append(&w);
+    }
     if let Some(m) = first {
         col.append(&gtk::Label::builder().label(crate::notify::summary(m)).xalign(0.0).wrap(true).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["chat-preview"]).build());
     }
@@ -202,12 +221,59 @@ fn new_post(win: &Window, forum_id: &str) {
     let d = adw::AlertDialog::new(Some(t("New post")), None);
     let b = vbox(8);
     let title = gtk::Entry::builder().placeholder_text(t("Title")).build();
-    let text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).height_request(120).css_classes(["card"]).top_margin(8).left_margin(8).right_margin(8).build();
+    let text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).height_request(120).css_classes(["text-area"]).top_margin(10).bottom_margin(10).left_margin(12).right_margin(12).build();
+    let hint = gtk::Label::builder().label(t("Message")).css_classes(["dim-label"]).halign(gtk::Align::Start).valign(gtk::Align::Start).margin_top(10).margin_start(12).can_target(false).build();
+    let area = gtk::Overlay::builder().child(&text).build();
+    area.add_overlay(&hint);
     b.append(&title);
-    b.append(&text);
+    b.append(&area);
+    // Tags: at most five; the ones only moderators may use show for them alone.
+    let (tags, required) = store::with(|s| {
+        let c = s.channel(forum_id);
+        let staff = s.can(forum_id, store::perm::MANAGE_THREADS);
+        let tags: Vec<_> = c.and_then(|c| c.available_tags.clone()).unwrap_or_default().into_iter().filter(|t| staff || !t.moderated).collect();
+        (tags, c.is_some_and(|c| c.flags & crate::api::types::REQUIRE_TAG != 0))
+    });
+    let required = required && !tags.is_empty();
+    let chips: Vec<(String, gtk::ToggleButton)> = tags.iter().map(|t| (t.id.clone(), gtk::ToggleButton::builder().label(tag_name(t)).css_classes(["chip-toggle"]).build())).collect();
+    if !chips.is_empty() {
+        b.append(&label(t("Tags"), &["caption", "dim-label"]));
+        let w = adw::WrapBox::builder().child_spacing(6).line_spacing(6).build();
+        for (_, c) in &chips {
+            w.append(c);
+        }
+        b.append(&w);
+    }
     d.set_extra_child(Some(&b));
     d.add_responses(&[("cancel", t("Cancel")), ("ok", t("Post"))]);
     d.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
+    // "Post" once there's a title and a message (and a tag where the forum asks for one).
+    let check = {
+        let (d, title, buf) = (d.downgrade(), title.clone(), text.buffer());
+        let buttons: Vec<gtk::ToggleButton> = chips.iter().map(|c| c.1.clone()).collect();
+        std::rc::Rc::new(move || {
+            let on = buttons.iter().filter(|b| b.is_active()).count();
+            for b in &buttons {
+                b.set_sensitive(b.is_active() || on < 5);
+            }
+            if let Some(d) = d.upgrade() {
+                let filled = !title.text().trim().is_empty() && !buf.text(&buf.start_iter(), &buf.end_iter(), false).trim().is_empty();
+                d.set_response_enabled("ok", filled && (!required || on > 0));
+            }
+        })
+    };
+    check();
+    let c2 = check.clone();
+    title.connect_changed(move |_| c2());
+    let c2 = check.clone();
+    text.buffer().connect_changed(move |b| {
+        hint.set_visible(b.char_count() == 0);
+        c2();
+    });
+    for (_, b) in &chips {
+        let c2 = check.clone();
+        b.connect_toggled(move |_| c2());
+    }
     let (w, fid) = (win.clone(), forum_id.to_string());
     d.connect_response(None, move |_, r| {
         let name = title.text().trim().to_string();
@@ -217,9 +283,13 @@ fn new_post(win: &Window, forum_id: &str) {
             return;
         }
         let (w, fid) = (w.clone(), fid.clone());
+        let applied: Vec<String> = chips.iter().filter(|(_, b)| b.is_active()).map(|(id, _)| id.clone()).collect();
         crate::rt::spawn_local(async move {
             let path = format!("/channels/{fid}/threads");
-            let body = json!({"name": name, "message": {"content": content}});
+            let mut body = json!({"name": name, "message": {"content": content}});
+            if !applied.is_empty() {
+                body["applied_tags"] = json!(applied);
+            }
             match session::call(move |a| async move { a.post(&path, &body).await }).await {
                 Ok(v) => {
                     if let Ok(c) = serde_json::from_value::<Channel>(v) {

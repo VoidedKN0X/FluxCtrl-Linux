@@ -91,20 +91,73 @@ fn set_status(win: &Window, status: &str) {
     });
 }
 
+fn my_custom_status() -> crate::api::types::CustomStatus {
+    store::with(|s| serde_json::from_value(s.user_settings["custom_status"].clone()).unwrap_or_default())
+}
+
+/// An emoji, a short line and when it goes away by itself.
 fn custom_status_dialog(win: &Window) {
-    let cur = store::with(|s| s.user_settings["custom_status"]["text"].as_str().map(str::to_string)).unwrap_or_default();
-    let d = adw::AlertDialog::new(Some(t("Custom status")), Some(t("A short line under your name. Leave it empty to clear it.")));
-    let e = gtk::Entry::builder().text(&cur).max_length(128).build();
-    d.set_extra_child(Some(&e));
-    d.add_responses(&[("cancel", t("Cancel")), ("ok", t("Save"))]);
+    let cur = my_custom_status();
+    let cur = if cur.shown().is_some() { cur } else { Default::default() };
+    let d = adw::AlertDialog::new(Some(t("Custom status")), None);
+    let col = vbox(12);
+    let line = hbox(8);
+    let emoji = gtk::Entry::builder().text(cur.emoji_name.as_deref().unwrap_or_default()).max_length(if cur.emoji_id.is_some() { 64 } else { 8 }).width_chars(3).max_width_chars(3).placeholder_text("🙂").tooltip_text(t("Emoji")).input_hints(gtk::InputHints::EMOJI).build();
+    let text = gtk::Entry::builder().text(cur.text.as_deref().unwrap_or_default()).max_length(128).hexpand(true).placeholder_text(t("What's up?")).build();
+    line.append(&emoji);
+    line.append(&text);
+    col.append(&line);
+    // When it ends: seconds from now, or None.
+    let to_midnight = gtk::glib::DateTime::now_local().map(|n| 86400 - (n.hour() * 3600 + n.minute() * 60 + n.second()) as i64).unwrap_or(86400);
+    let ends: [(&str, Option<i64>); 5] = [(t("Don't clear"), None), (t("30 minutes"), Some(1800)), (t("1 hour"), Some(3600)), (t("4 hours"), Some(14400)), (t("Today"), Some(to_midnight))];
+    let chosen = std::rc::Rc::new(std::cell::Cell::new(None::<i64>));
+    let chips = adw::WrapBox::builder().child_spacing(6).line_spacing(6).build();
+    let mut first: Option<gtk::ToggleButton> = None;
+    for (name, secs) in ends {
+        let b = gtk::ToggleButton::builder().label(name).css_classes(["chip-toggle"]).build();
+        match &first {
+            Some(g) => b.set_group(Some(g)),
+            None => {
+                b.set_active(true);
+                first = Some(b.clone());
+            }
+        }
+        let c = chosen.clone();
+        b.connect_toggled(move |b| {
+            if b.is_active() {
+                c.set(secs);
+            }
+        });
+        chips.append(&b);
+    }
+    col.append(&chips);
+    d.set_extra_child(Some(&col));
+    d.add_response("cancel", t("Cancel"));
+    if cur.shown().is_some() {
+        d.add_response("clear", t("Clear status"));
+        d.set_response_appearance("clear", adw::ResponseAppearance::Destructive);
+    }
+    d.add_response("ok", t("Save"));
     d.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
     let w = win.clone();
     d.connect_response(None, move |_, r| {
-        if r != "ok" {
+        if r != "ok" && r != "clear" {
             return;
         }
-        let text = e.text().trim().to_string();
-        let custom = if text.is_empty() { serde_json::Value::Null } else { json!({"text": text}) };
+        let (mut tx, mut em) = (text.text().trim().to_string(), emoji.text().trim().to_string());
+        // Words typed in the emoji's place are the text (a custom emoji set elsewhere has a name in letters).
+        if cur.emoji_name.as_deref() != Some(em.as_str()) && em.chars().any(char::is_alphabetic) {
+            tx = format!("{em} {tx}").trim().to_string();
+            em.clear();
+        }
+        let custom = if r == "clear" || (tx.is_empty() && em.is_empty()) {
+            serde_json::Value::Null
+        } else {
+            let ends = chosen.get().and_then(|s| gtk::glib::DateTime::now_utc().ok()?.add_seconds(s as f64).ok()).and_then(|d| d.format("%Y-%m-%dT%H:%M:%SZ").ok()).map(|s| s.to_string());
+            // (A custom emoji set elsewhere stays when you leave it.)
+            let id = cur.emoji_id.clone().filter(|_| cur.emoji_name.as_deref() == Some(em.as_str()));
+            json!({"text": (!tx.is_empty()).then_some(tx), "emoji_name": (!em.is_empty()).then_some(em), "emoji_id": id, "expires_at": ends})
+        };
         if let Some(gw) = session::current().and_then(|s| s.gateway()) {
             let st = store::with(|s| s.status_of(&s.me.id));
             gw.presence(&st, Some(custom.clone()));
@@ -133,7 +186,7 @@ fn build(win: &Window, col: &gtk::Box) {
     let head = ctrl_label(t("Profile"));
     head.set_margin_start(8);
     col.append(&head);
-    let (me, status, custom, server) = store::with(|s| (s.me.clone(), s.status_of(&s.me.id), s.user_settings["custom_status"]["text"].as_str().map(str::to_string), session::current().map(|x| crate::ui::util::host(&x.account.instance.origin)).unwrap_or_default()));
+    let (me, status, custom, server) = store::with(|s| (s.me.clone(), s.status_of(&s.me.id), serde_json::from_value::<crate::api::types::CustomStatus>(s.user_settings["custom_status"].clone()).ok().and_then(|c| c.shown()), session::current().map(|x| crate::ui::util::host(&x.account.instance.origin)).unwrap_or_default()));
     let card = hbox(16);
     card.set_margin_top(10);
     card.set_margin_bottom(14);

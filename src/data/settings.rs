@@ -34,7 +34,12 @@ pub struct Settings {
     /// Link previews and rich embeds under messages.
     pub embeds: bool,
     /// Pictures in messages load by themselves (otherwise on a tap).
+    /// (Kept beside `load_media`: older versions read only this one.)
     pub auto_images: bool,
+    /// When pictures load: "always", "wifi" (not on mobile data) or "tap".
+    pub load_media: Option<String>,
+    /// No pictures next to messages.
+    pub compact: bool,
     /// Show 18+ (spoiler-marked and explicit) pictures without a tap.
     pub reveal_spoilers: bool,
     /// Enter sends (otherwise the send button; Enter makes a new line).
@@ -63,11 +68,30 @@ impl Default for Settings {
             send_typing: true,
             embeds: true,
             auto_images: true,
+            load_media: None,
+            compact: false,
             reveal_spoilers: false,
             enter_sends: false,
             clock_24h: true,
             recent_emoji: vec![],
         }
+    }
+}
+
+impl Settings {
+    /// "always", "wifi" or "tap" (from the older switch when the choice was never made).
+    pub fn media(&self) -> &'static str {
+        match (self.load_media.as_deref(), self.auto_images) {
+            (Some("tap"), _) => "tap",
+            (Some("wifi"), _) => "wifi",
+            (Some("always"), _) => "always",
+            (_, true) => "always",
+            (_, false) => "tap",
+        }
+    }
+    pub fn set_media(&mut self, v: &str) {
+        self.load_media = Some(v.to_string());
+        self.auto_images = v != "tap";
     }
 }
 
@@ -107,4 +131,22 @@ pub fn load_last_instance() -> Option<String> {
 
 pub fn save_last_instance(origin: &str) {
     let _ = crate::data::write_private(&crate::data::config_dir().join("last-server"), origin.as_bytes());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Settings;
+
+    #[test]
+    fn the_older_picture_switch_still_counts() {
+        let old: Settings = serde_json::from_str(r#"{"auto_images": false}"#).unwrap();
+        assert_eq!(old.media(), "tap");
+        let old: Settings = serde_json::from_str(r#"{"auto_images": true}"#).unwrap();
+        assert_eq!(old.media(), "always");
+        let mut s: Settings = serde_json::from_str(r#"{"auto_images": true, "load_media": "wifi"}"#).unwrap();
+        assert_eq!(s.media(), "wifi");
+        s.set_media("tap");
+        assert!(!s.auto_images);
+        assert_eq!(s.media(), "tap");
+    }
 }

@@ -50,7 +50,7 @@ roles, online, offline, more as you scroll, search), role colours, the owner's c
 quotes, headings, small text, lists, spoilers, masked links), mentions of people, roles and channels
 (tap to open), @everyone/@here, custom emoji (big when alone), timestamps (`<t:…>`), replies with the
 original above (tap to jump there), forwarded messages, pictures (tap for full screen with pinch and
-double-tap zoom), videos and audio in GTK's player, files to save, link previews and rich embeds with
+double-tap zoom, swipe to the next one; loaded always, not on mobile data, or only when tapped), videos and audio in GTK's player, files to save, link previews and rich embeds with
 their colour (their pictures load only through your instance's media proxy, never from the linked site), stickers, polls with voting, reactions (tap to add or remove, emoji picker with your
 communities' custom emoji, recent ones first), the thread started from a message, system messages
 (joins, pins, calls, renames), day separators and a "NEW" line at the first unread message, and older
@@ -61,11 +61,11 @@ not), edit, copy text, copy link, pin/unpin, start a thread, mark unread, save, 
 too), replies and edits, the emoji picker, `:shortcodes:` turned into emoji, autocomplete for
 @people (asking the Gateway for members FluxCtrl hasn't seen), @roles, @everyone, #channels and
 :emoji:, typing indicators (can be turned off), Enter sends (optional), sending shows at once and is
-confirmed by the server (a failed send gives the text back).
+confirmed by the server (a failed send gives the text back), files marked as a spoiler, and the wait in slow-mode channels.
 
 **More per channel**: pinned messages, search (in the channel, the community or everywhere, with
 filters for pictures, files and links, as far as the server's search allows), threads (active and
-archived, start, join, leave), forum posts (with their first message, new posts), member lists,
+archived, start, join, leave), forum posts (with their tags and first message, new posts), member lists,
 profiles, notification settings.
 
 **People**: profiles with picture, display name and username, status and custom status, pronouns,
@@ -119,8 +119,8 @@ It installs in `/usr` with everything it needs, and updates with the rest of the
 
 ```
 sudo apk add gtk4.0 libadwaita gnome-keyring
-tar xzf FluxCtrl-Linux-1.0.0-aarch64-alpine.tar.gz
-cd FluxCtrl-Linux-1.0.0-aarch64-alpine
+tar xzf FluxCtrl-Linux-<version>-aarch64-alpine.tar.gz
+cd FluxCtrl-Linux-<version>-aarch64-alpine
 sh install.sh
 ```
 

@@ -2,7 +2,13 @@
 Type=Application
 Name=FluxCtrl
 GenericName=Fluxer chat
+GenericName[nl]=Fluxer-chat
+GenericName[fr]=Chat Fluxer
+GenericName[de]=Fluxer-Chat
 Comment=Chat with your friends and communities on Fluxer
+Comment[nl]=Chat met je vrienden en community's op Fluxer
+Comment[fr]=Discutez avec vos amis et communautés sur Fluxer
+Comment[de]=Chatte mit deinen Freunden und Communitys auf Fluxer
 Exec=fluxctrl
 Icon=com.vknxworks.FluxCtrl
 Terminal=false
@@ -14,12 +20,21 @@ Actions=Chats;Communities;Inbox;
 
 [Desktop Action Chats]
 Name=Chats
+Name[nl]=Chats
+Name[fr]=Discussions
+Name[de]=Chats
 Exec=fluxctrl --tab chats
 
 [Desktop Action Communities]
 Name=Communities
+Name[nl]=Community's
+Name[fr]=Communautés
+Name[de]=Communitys
 Exec=fluxctrl --tab communities
 
 [Desktop Action Inbox]
 Name=Inbox
+Name[nl]=Inbox
+Name[fr]=Boîte de réception
+Name[de]=Posteingang
 Exec=fluxctrl --tab inbox

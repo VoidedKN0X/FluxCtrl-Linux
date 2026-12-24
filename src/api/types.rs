@@ -122,7 +122,23 @@ pub struct Channel {
     pub rtc_p2p: bool,
     pub flags: u64,
     pub nicks: Option<std::collections::HashMap<String, String>>,
+    /// A forum's tags, and the ones on a post.
+    pub available_tags: Option<Vec<ForumTag>>,
+    pub applied_tags: Option<Vec<String>>,
 }
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ForumTag {
+    pub id: String,
+    pub name: String,
+    pub moderated: bool,
+    pub emoji_id: Option<String>,
+    pub emoji_name: Option<String>,
+}
+
+/// A forum whose posts need a tag (a channel flag).
+pub const REQUIRE_TAG: u64 = 1 << 4;
 
 pub mod kind {
     pub const TEXT: i64 = 0;
@@ -217,7 +233,7 @@ impl Attachment {
         self.content_type.as_deref().is_some_and(|c| c.starts_with("audio/"))
     }
     pub fn spoiler(&self) -> bool {
-        self.flags & (1 << 3) != 0
+        self.flags & (1 << 3) != 0 || self.filename.starts_with("SPOILER_")
     }
 }
 
@@ -342,6 +358,31 @@ pub struct CustomStatus {
     pub expires_at: Option<String>,
 }
 
+impl CustomStatus {
+    /// "🥾 On the trail", or None when it's empty or over (the server keeps one that has ended).
+    pub fn shown(&self) -> Option<String> {
+        if self.expires_at.as_deref().and_then(crate::ui::util::parse_iso).is_some_and(|t| t <= crate::data::now()) {
+            return None;
+        }
+        let emoji = self.emoji_name.clone().unwrap_or_default();
+        // (A custom emoji only has its name here.)
+        let emoji = if self.emoji_id.is_some() { format!(":{emoji}:") } else { emoji };
+        let s = format!("{emoji} {}", self.text.as_deref().unwrap_or_default()).trim().to_string();
+        (!s.is_empty()).then_some(s)
+    }
+}
+
+/// What someone is doing: 0 playing, 1 streaming, 2 listening, 3 watching, 5 competing.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Activity {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: i64,
+    pub state: Option<String>,
+    pub details: Option<String>,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Presence {
@@ -350,6 +391,7 @@ pub struct Presence {
     pub mobile: bool,
     pub afk: bool,
     pub custom_status: Option<CustomStatus>,
+    pub activities: Option<Vec<Activity>>,
     pub guild_id: Option<String>,
 }
 

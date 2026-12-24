@@ -20,24 +20,87 @@ fn is_media(name: &str) -> Option<bool> {
     if video || audio { Some(video) } else { None }
 }
 
+/// One picture or video to look at.
+#[derive(Clone, Debug)]
+pub struct Item {
+    pub url: String,
+    /// Its address for the browser, when that's another one.
+    pub web: Option<String>,
+    pub name: String,
+    pub video: bool,
+    /// Plays round and round.
+    pub gif: bool,
+}
+
 pub fn open(win: &Window, url: &str, name: &str) {
-    let bar = BackBar::new(name, None, None);
+    open_items(win, vec![Item { url: url.to_string(), web: None, name: name.to_string(), video: is_media(name).is_some(), gif: false }], 0);
+}
+
+/// [items] full screen, starting at [start]: swipe to the others. Each one is loaded when you get
+/// to it, and a video stops when you leave it.
+pub fn open_items(win: &Window, items: Vec<Item>, start: usize) {
+    let Some(first) = items.get(start) else { return };
+    let title = first.name.clone();
+    let n = items.len();
+    let bar = BackBar::new(&title, None, None);
+    let items = Rc::new(items);
+    let at = Rc::new(Cell::new(start));
+    let web = gtk::Button::builder().icon_name("web-browser-symbolic").css_classes(["square-button", "small"]).tooltip_text(t("Open in browser")).valign(gtk::Align::Center).build();
+    let (w, it, i) = (win.clone(), items.clone(), at.clone());
+    web.connect_clicked(move |_| {
+        let m = &it[i.get()];
+        open_uri(w.widget(), m.web.as_deref().unwrap_or(&m.url));
+    });
     let save = gtk::Button::builder().icon_name("document-save-symbolic").css_classes(["square-button", "small"]).tooltip_text(t("Save")).valign(gtk::Align::Center).build();
-    let (w, u, n) = (win.clone(), url.to_string(), name.to_string());
-    save.connect_clicked(move |_| save_to(&w, &u, &n));
+    let (w, it, i) = (win.clone(), items.clone(), at.clone());
+    save.connect_clicked(move |_| {
+        let m = &it[i.get()];
+        save_to(&w, &m.url, &m.name);
+    });
     bar.hb.pack_end(&save);
-    let content: gtk::Widget = match is_media(name) {
-        Some(_) => media(win, url),
-        None => picture(url),
+    bar.hb.pack_end(&web);
+    let car = adw::Carousel::builder().hexpand(true).vexpand(true).allow_long_swipes(false).build();
+    let slots: Vec<adw::Bin> = items.iter().map(|_| adw::Bin::builder().hexpand(true).vexpand(true).build()).collect();
+    for s in &slots {
+        car.append(s);
+    }
+    let show = {
+        let (w, bar, car) = (win.clone(), bar.clone(), car.downgrade());
+        move |i: usize| {
+            let Some(m) = items.get(i) else { return };
+            at.set(i);
+            bar.set_title(&m.name);
+            if n > 1 {
+                bar.set_subtitle(&f("{n} of {total}", &[("n", &(i + 1)), ("total", &n)]));
+            }
+            for (k, s) in slots.iter().enumerate() {
+                if k == i && s.child().is_none() {
+                    s.set_child(Some(&if m.video { media(&w, m) } else { picture(&m.url, car.clone()) }));
+                } else if k != i && items[k].video {
+                    s.set_child(gtk::Widget::NONE);
+                }
+            }
+        }
     };
+    show(start);
+    car.connect_page_changed(move |_, i| show(i as usize));
+    if start > 0 {
+        // Once it has a size.
+        let c2 = car.downgrade();
+        glib::idle_add_local_once(move || {
+            if let Some(c) = c2.upgrade() {
+                c.scroll_to(&c.nth_page(start as u32), false);
+            }
+        });
+    }
     let tv = adw::ToolbarView::new();
     tv.add_top_bar(&bar.hb);
-    tv.set_content(Some(&content));
-    let page = adw::NavigationPage::builder().title(name).child(&tv).build();
+    tv.set_content(Some(&car));
+    let page = adw::NavigationPage::builder().title(&title).child(&tv).build();
     win.push(&page);
 }
 
-fn picture(url: &str) -> gtk::Widget {
+fn picture(url: &str, car: glib::WeakRef<adw::Carousel>) -> gtk::Widget {
     let pic = gtk::Picture::builder().can_shrink(true).content_fit(gtk::ContentFit::Contain).build();
     let spinner = gtk::Spinner::builder().spinning(true).halign(gtk::Align::Center).valign(gtk::Align::Center).width_request(32).height_request(32).build();
     let o = gtk::Overlay::new();
@@ -60,6 +123,10 @@ fn picture(url: &str) -> gtk::Widget {
         Rc::new(move |z: f64| {
             let z = z.clamp(1.0, 5.0);
             zoom.set(z);
+            // Zoomed in, a finger moves the picture instead of going to the next one.
+            if let Some(c) = car.upgrade() {
+                c.set_interactive(z <= 1.01);
+            }
             if z <= 1.01 {
                 pic.set_size_request(-1, -1);
                 pic.set_can_shrink(true);
@@ -89,13 +156,13 @@ fn picture(url: &str) -> gtk::Widget {
 }
 
 /// Downloads (with your token when the file is served by the API) and plays with GTK's player.
-fn media(win: &Window, url: &str) -> gtk::Widget {
-    let video = gtk::Video::builder().autoplay(true).hexpand(true).vexpand(true).build();
+fn media(win: &Window, item: &Item) -> gtk::Widget {
+    let video = gtk::Video::builder().autoplay(true).loop_(item.gif).hexpand(true).vexpand(true).build();
     let spinner = gtk::Spinner::builder().spinning(true).halign(gtk::Align::Center).valign(gtk::Align::Center).width_request(32).height_request(32).build();
     let o = gtk::Overlay::new();
     o.set_child(Some(&video));
     o.add_overlay(&spinner);
-    let (u, v2, s2, w) = (url.to_string(), video.clone(), spinner.clone(), win.clone());
+    let (u, v2, s2, w) = (item.url.clone(), video.clone(), spinner.clone(), win.clone());
     crate::rt::spawn_local(async move {
         let r = session::call(move |a| async move { a.fetch_bytes(&u).await }).await;
         s2.set_visible(false);

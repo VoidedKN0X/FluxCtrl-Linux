@@ -84,6 +84,9 @@ fn build(win: &Window, col: &gtk::Box) {
         settings::update(|s| s.theme = c.clone());
         crate::theme::apply(&c);
     }));
+    g.add(&switch_row(t("Compact messages"), Some(t("No pictures next to messages")), Some("view-list-symbolic"), s.compact, |on| {
+        settings::update(|s| s.compact = on);
+    }));
     g.add(&switch_row(t("24-hour clock"), None, Some("alarm-symbolic"), s.clock_24h, |on| {
         settings::update(|s| s.clock_24h = on);
     }));
@@ -100,8 +103,8 @@ fn build(win: &Window, col: &gtk::Box) {
     g.add(&switch_row(t("Link previews"), Some(t("Previews and rich embeds under messages")), Some("fluxctrl-link-symbolic"), s.embeds, |on| {
         settings::update(|s| s.embeds = on);
     }));
-    g.add(&switch_row(t("Load pictures"), Some(t("Pictures in messages appear by themselves")), Some("image-x-generic-symbolic"), s.auto_images, |on| {
-        settings::update(|s| s.auto_images = on);
+    g.add(&choice(win, t("Load pictures"), "image-x-generic-symbolic", vec![("always", t("Always").to_string()), ("wifi", t("Not on mobile data").to_string()), ("tap", t("Only when tapped").to_string())], s.media(), |c| {
+        settings::update(|s| s.set_media(c));
     }));
     g.add(&switch_row(t("Show spoilers and sensitive media"), Some(t("Without tapping them first")), Some("view-reveal-symbolic"), s.reveal_spoilers, |on| {
         settings::update(|s| s.reveal_spoilers = on);

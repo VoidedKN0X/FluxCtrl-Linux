@@ -70,23 +70,42 @@ pub fn show(win: &Window, user_id: &str, guild_id: Option<&str>) {
     names.set_valign(gtk::Align::Center);
     let (display, tag, status, custom, bot) = store::with(|s| {
         let u = s.user(user_id).cloned().unwrap_or_default();
-        let p = s.presences.get(user_id).and_then(|p| p.custom_status.clone());
+        let p = s.presences.get(user_id).cloned().unwrap_or_default();
         (s.name(user_id, guild_id), u.tag(), s.status_of(user_id), p, u.bot)
     });
     names.append(&gtk::Label::builder().label(&display).xalign(0.0).wrap(true).css_classes(["title-2"]).build());
     names.append(&gtk::Label::builder().label(if bot { format!("{tag} · BOT") } else { tag.clone() }).xalign(0.0).css_classes(["mono", "dim-label"]).build());
     let mut st = crate::ui::chat::status_text(&status);
-    if let Some(c) = custom {
-        let text = format!("{} {}", c.emoji_name.unwrap_or_default(), c.text.unwrap_or_default()).trim().to_string();
-        if !text.is_empty() {
-            st = format!("{st} · {text}");
-        }
+    if let Some(text) = custom.custom_status.as_ref().and_then(|c| c.shown()) {
+        st = format!("{st} · {text}");
     }
     names.append(&gtk::Label::builder().label(&st).xalign(0.0).wrap(true).css_classes(["caption"]).build());
     head.append(&names);
     col.append(&head);
+    // What they're doing now.
+    for a in custom.activities.iter().flatten().filter(|a| !a.name.is_empty()) {
+        let line = match a.kind {
+            0 => f("Playing {name}", &[("name", &a.name)]),
+            1 => f("Streaming {name}", &[("name", &a.name)]),
+            2 => f("Listening to {name}", &[("name", &a.name)]),
+            3 => f("Watching {name}", &[("name", &a.name)]),
+            5 => f("Competing in {name}", &[("name", &a.name)]),
+            _ => continue,
+        };
+        let v = vbox(0);
+        v.append(&label(&line, &["thread-name"]));
+        let more = [a.details.as_deref(), a.state.as_deref()].into_iter().flatten().filter(|s| !s.trim().is_empty()).collect::<Vec<_>>().join(" · ");
+        if !more.is_empty() {
+            v.append(&label(&more, &["caption", "dim-label"]));
+        }
+        col.append(&v);
+    }
     let details = vbox(12);
     col.append(&details);
+    let since = crate::api::snowflake_ms(user_id) / 1000;
+    if since > 0 {
+        col.append(&label(&f("On Fluxer since {date}", &[("date", &crate::ui::util::day(since))]), &["caption", "dim-label"]));
+    }
     let me = session::me();
     let mine = user_id == me;
     // Actions.

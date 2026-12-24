@@ -5,19 +5,46 @@
   <project_license>GPL-3.0-only</project_license>
   <name>FluxCtrl</name>
   <summary>Chat with your friends and communities on Fluxer</summary>
+  <summary xml:lang="nl">Chat met je vrienden en community's op Fluxer</summary>
+  <summary xml:lang="fr">Discutez avec vos amis et communautés sur Fluxer</summary>
+  <summary xml:lang="de">Chatte mit deinen Freunden und Communitys auf Fluxer</summary>
   <developer id="com.vknxworks">
     <name>VKNXWorks</name>
   </developer>
   <description>
     <p>FluxCtrl is a native client for Fluxer, the free and open source chat platform for friends, groups and communities, for fluxer.com and self-hosted Fluxer servers. It replaces the Fluxer Android and desktop apps on the phone.</p>
+    <p xml:lang="nl">FluxCtrl is een native client voor Fluxer, het vrije en opensource chatplatform voor vrienden, groepen en community's, voor fluxer.com en zelf gehoste Fluxer-servers. Het vervangt de Android- en desktopapps van Fluxer op de telefoon.</p>
+    <p xml:lang="fr">FluxCtrl est un client natif pour Fluxer, la plateforme de chat libre et open source pour amis, groupes et communautés, pour fluxer.com et les serveurs Fluxer auto-hébergés. Il remplace les apps Android et de bureau de Fluxer sur le téléphone.</p>
+    <p xml:lang="de">FluxCtrl ist ein nativer Client für Fluxer, die freie und quelloffene Chat-Plattform für Freunde, Gruppen und Communitys, für fluxer.com und selbst gehostete Fluxer-Server. Er ersetzt die Android- und Desktop-Apps von Fluxer auf dem Telefon.</p>
     <p>FluxCtrl is an independent client written from Fluxer's public API documentation. It is not made or endorsed by Fluxer.</p>
+    <p xml:lang="nl">FluxCtrl is een onafhankelijke client, geschreven op basis van Fluxers openbare API-documentatie. Het is niet gemaakt of goedgekeurd door Fluxer.</p>
+    <p xml:lang="fr">FluxCtrl est un client indépendant écrit à partir de la documentation publique de l'API de Fluxer. Il n'est ni créé ni approuvé par Fluxer.</p>
+    <p xml:lang="de">FluxCtrl ist ein unabhängiger Client, geschrieben nach Fluxers öffentlicher API-Dokumentation. Er stammt nicht von Fluxer und wird nicht von Fluxer unterstützt.</p>
     <p>Written natively in Rust with GTK 4 and libadwaita for postmarketOS and other Linux phones with Phosh: no Android runtime, no emulation, no web view.</p>
+    <p xml:lang="nl">Rechtstreeks in Rust geschreven met GTK 4 en libadwaita, voor postmarketOS en andere Linux-telefoons met Phosh: geen Android-runtime, geen emulatie, geen webweergave.</p>
+    <p xml:lang="fr">Écrit nativement en Rust avec GTK 4 et libadwaita pour postmarketOS et les autres téléphones Linux avec Phosh : ni environnement Android, ni émulation, ni vue web.</p>
+    <p xml:lang="de">Nativ in Rust mit GTK 4 und libadwaita geschrieben, für postmarketOS und andere Linux-Telefone mit Phosh: keine Android-Laufzeit, keine Emulation, keine Webansicht.</p>
     <ul>
       <li>Communities, channels and direct messages</li>
+      <li xml:lang="nl">Community's, kanalen en privéberichten</li>
+      <li xml:lang="fr">Communautés, salons et messages privés</li>
+      <li xml:lang="de">Communitys, Kanäle und Direktnachrichten</li>
       <li>Messages with attachments, reactions and replies</li>
+      <li xml:lang="nl">Berichten met bijlagen, reacties en antwoorden</li>
+      <li xml:lang="fr">Messages avec pièces jointes, réactions et réponses</li>
+      <li xml:lang="de">Nachrichten mit Anhängen, Reaktionen und Antworten</li>
       <li>Stays connected in the background</li>
+      <li xml:lang="nl">Blijft verbonden op de achtergrond</li>
+      <li xml:lang="fr">Reste connecté en arrière-plan</li>
+      <li xml:lang="de">Bleibt im Hintergrund verbunden</li>
       <li>Push notifications through ntfy</li>
+      <li xml:lang="nl">Pushmeldingen via ntfy</li>
+      <li xml:lang="fr">Notifications push via ntfy</li>
+      <li xml:lang="de">Push-Benachrichtigungen über ntfy</li>
       <li>App lock, in English, Dutch, French and German</li>
+      <li xml:lang="nl">App-vergrendeling, in het Engels, Nederlands, Frans en Duits</li>
+      <li xml:lang="fr">Verrouillage de l'app, en anglais, néerlandais, français et allemand</li>
+      <li xml:lang="de">App-Sperre, auf Englisch, Niederländisch, Französisch und Deutsch</li>
     </ul>
   </description>
   <launchable type="desktop-id">com.vknxworks.FluxCtrl.desktop</launchable>

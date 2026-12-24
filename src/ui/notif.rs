@@ -84,7 +84,7 @@ pub fn set_channel_mute(win: &Window, guild: Option<&str>, channel_id: &str, on:
 }
 
 fn duration_sheet(win: &Window, on: impl Fn(Option<i64>) + 'static) {
-    let options: Vec<(i64, String)> = vec![(15, t("For 15 minutes").into()), (60, t("For 1 hour").into()), (480, t("For 8 hours").into()), (1440, t("For 24 hours").into()), (0, t("Until I turn it back on").into())];
+    let options: Vec<(i64, String)> = vec![(15, t("For 15 minutes").into()), (60, t("For 1 hour").into()), (180, t("For 3 hours").into()), (480, t("For 8 hours").into()), (1440, t("For 24 hours").into()), (0, t("Until I turn it back on").into())];
     choice_sheet(win.widget(), t("Mute"), options, None, move |m| on(if m == 0 { None } else { Some(m) }));
 }
 
