@@ -4,6 +4,10 @@ What changed in each release of FluxCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.FluxCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.10 (2026-12-24)
+
+the wait in slow-mode channels counts down; mark files as a spoiler; suggestions for @everyone and @here; tags on forum posts; compact messages; load pictures always, not on mobile data or only when tapped; a custom status can end by itself; a question before age-restricted channels; who's in the call above the chat; swipe through pictures and open them in the browser; mute for 3 hours; activity and join date on profiles.
+
 ## v1.0.9 (2026-12-23)
 
 A channel's topic shows as plain text under its name. The app lock's settings now say correctly that your phone checks the fingerprint.

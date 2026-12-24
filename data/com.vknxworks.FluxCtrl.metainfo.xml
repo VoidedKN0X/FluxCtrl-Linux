@@ -91,6 +91,12 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.10" date="2026-12-24">
+      <description>
+        <p>The wait in slow-mode channels counts down; mark files as a spoiler; suggestions for @everyone and @here; tags on forum posts; compact messages; load pictures always, not on mobile data or only when tapped; a custom status can end by itself; a question before age-restricted channels; who's in the call above the chat; swipe through pictures and open them in the browser; mute for 3 hours; activity and join date on profiles.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/FluxCtrl-Linux/releases/tag/v1.0.10</url>
+    </release>
     <release version="1.0.9" date="2026-12-23">
       <description>
         <p>A channel's topic shows as plain text under its name. The app lock's settings now say correctly that your phone checks the fingerprint.</p>
