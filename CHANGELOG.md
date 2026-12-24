@@ -4,6 +4,14 @@ What changed in each release of FluxCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.FluxCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.11 (2026-12-24)
+
+with the app lock on, the right PIN opens FluxCtrl again. In 1.0.10 the lock screen could come back and stay on "Checking…".
+Fixed: when this phone's keyring is slow or doesn't answer, FluxCtrl waits for it and goes on by itself, instead of asking you to sign in again.
+Fixed: a PIN that couldn't be checked no longer counts as a wrong one, and the app says so.
+Fixed: turning the app lock off only happens when your sign-in can be read without it.
+Fixed: the wait after wrong PINs goes on while the app is closed, and doesn't start again.
+
 ## v1.0.10 (2026-12-24)
 
 the wait in slow-mode channels counts down; mark files as a spoiler; suggestions for @everyone and @here; tags on forum posts; compact messages; load pictures always, not on mobile data or only when tapped; a custom status can end by itself; a question before age-restricted channels; who's in the call above the chat; swipe through pictures and open them in the browser; mute for 3 hours; activity and join date on profiles.
