@@ -4,6 +4,13 @@ What changed in each release of FluxCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.FluxCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.12 (2026-12-24)
+
+chats and channels open at the newest message. With large text the last message could stay cut off until something changed on the page.
+Fixed: second lines in lists and the messages in the Inbox are no longer bold.
+Fixed: mentions of people and channels are readable in light mode.
+Fixed: the dot for unread messages sits on the tab's icon.
+
 ## v1.0.11 (2026-12-24)
 
 with the app lock on, the right PIN opens FluxCtrl again. In 1.0.10 the lock screen could come back and stay on "Checking…".
