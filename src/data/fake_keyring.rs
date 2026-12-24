@@ -11,6 +11,8 @@ pub struct Fake {
     /// It doesn't answer.
     pub silent: bool,
     pub writes: u32,
+    /// Whether it answers the next requests, one by one; after them `silent` counts again.
+    pub answers: Vec<bool>,
 }
 
 thread_local! { static FAKE: RefCell<Fake> = RefCell::default(); }
@@ -22,7 +24,8 @@ pub fn with<T>(f: impl FnOnce(&mut Fake) -> T) -> T {
 pub fn ask(kind: &str, whose: &str, what: Secret) -> Result<Option<Vec<u8>>, ()> {
     let key = format!("{kind} {whose}");
     with(|k| {
-        if k.silent {
+        let up = if k.answers.is_empty() { !k.silent } else { k.answers.remove(0) };
+        if !up {
             return Err(());
         }
         if !matches!(what, Secret::Get) {

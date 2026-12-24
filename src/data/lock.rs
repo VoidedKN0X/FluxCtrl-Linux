@@ -296,10 +296,6 @@ async fn clear_mark() -> bool {
 /// still on and nothing changed.
 #[must_use]
 pub async fn disable() -> bool {
-    remove().await
-}
-
-async fn remove() -> bool {
     if !clear_mark().await {
         return false;
     }
@@ -314,7 +310,6 @@ async fn remove() -> bool {
     let _ = tokio::task::spawn_blocking(|| guard::pepper_clear(crate::app_id())).await;
     true
 }
-
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum PinResult {
@@ -460,7 +455,7 @@ pub async fn unlock_with_fingerprint() -> bool {
 /// lock is still on.
 #[must_use]
 pub async fn reset() -> bool {
-    if !remove().await {
+    if !disable().await {
         return false;
     }
     let _ = std::fs::remove_file(state_path());

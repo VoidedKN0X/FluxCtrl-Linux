@@ -182,8 +182,9 @@ impl Window {
 
     /// Home when signed in, otherwise the sign-in screens.
     pub fn show_main(&self) {
-        // The lock screen stays on top of whatever is put underneath.
-        let lock_page = self.0.nav.find_page("lock");
+        // The lock screen stays on top of whatever is put underneath. (Just unlocked, it is still found while
+        // it slides away: it must not come back then, with nothing left to take it off.)
+        let lock_page = self.0.nav.find_page("lock").filter(|_| lock::is_locked());
         let signed_in = crate::session::current().is_some();
         let main = if signed_in {
             crate::ui::home::page(self)

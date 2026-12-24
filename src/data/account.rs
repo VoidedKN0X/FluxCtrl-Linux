@@ -162,9 +162,47 @@ pub fn rewrap(plain: bool) -> bool {
     text.is_some_and(|t| replace_checked(&a, &t, &old))
 }
 
+/// The keyring has the token (or none) in a form that needs no app lock. False too when it doesn't
+/// answer: only when this is known may the lock go. Blocking.
+pub fn without_lock() -> bool {
+    let Some(a) = load() else { return true };
+    plain_in_keyring(&a)
+}
+
+fn plain_in_keyring(a: &Account) -> bool {
+    matches!(crate::data::keyring::get("token", &a.key()), Ok(t) if !t.as_deref().unwrap_or_default().starts_with(SEALED))
+}
+
 /// Forgets the account here (token, push keys, the file).
 pub fn forget(a: &Account) {
     crate::data::keyring::delete("token", &a.key());
     crate::data::keyring::delete("webpush", &a.key());
     let _ = std::fs::remove_file(file());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data::fake_keyring::with;
+
+    /// The keyring drops out right after the sealed token was written: the lock that seals it may not go.
+    #[test]
+    fn a_sealed_token_keeps_its_lock() {
+        let a = Account { user_id: "1".into(), username: "alice".into(), ..Default::default() };
+        let stored = || crate::data::keyring::get("token", &a.key());
+        assert!(plain_in_keyring(&a), "signed out");
+        assert!(store_token(&a, "token-value") && plain_in_keyring(&a));
+        with(|k| k.answers = vec![true, false, false]);
+        assert!(!replace_checked(&a, "L1:sealed", "token-value"));
+        assert!(!plain_in_keyring(&a));
+        with(|k| k.silent = true);
+        assert!(!plain_in_keyring(&a), "not known");
+        assert_eq!(token(&a), Err(()), "silent isn't signed out");
+        with(|k| k.silent = false);
+        // It comes back in time: the old text is put back.
+        with(|k| k.answers = vec![true, false, true]);
+        assert!(!replace_checked(&a, "L1:sealed", "token-value"));
+        assert!(plain_in_keyring(&a));
+        assert_eq!(stored(), Ok(Some("token-value".into())));
+    }
 }

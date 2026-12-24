@@ -408,8 +408,8 @@ pub fn enable(win: &Window) {
         if rt::thread(|| crate::data::account::rewrap(false)).await {
             return true;
         }
-        rt::run(lock::disable()).await;
-        false
+        // Unless the keyring may hold it sealed after all: then the lock stays, with this PIN.
+        !(rt::thread(crate::data::account::without_lock).await && rt::run(lock::disable()).await)
     })));
 }
 
