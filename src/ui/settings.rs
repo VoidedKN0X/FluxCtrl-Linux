@@ -305,7 +305,7 @@ fn backup_group(win: &Window, col: &gtk::Box) {
                 };
                 match backup::parse(&text) {
                     Err(BackupError::TooNew) => w3.toast(t("This file is from a newer FluxCtrl. Update the app first.")),
-                    Err(BackupError::NotValid) => w3.toast(t("This isn't an FluxCtrl settings file")),
+                    Err(BackupError::NotValid) => w3.toast(t("This isn't a FluxCtrl settings file")),
                     Ok(c) => restore_question(&w3, c),
                 }
             });

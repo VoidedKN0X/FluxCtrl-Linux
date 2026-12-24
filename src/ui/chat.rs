@@ -270,7 +270,9 @@ fn page(win: &Window, ch: Channel, reply: bool) -> adw::NavigationPage {
     scroll.vadjustment().connect_upper_notify(move |a| {
         if let Some(c) = c2.upgrade() {
             if c.stick.get() && !c.loading.get() {
-                a.set_value(a.upper() - a.page_size());
+                // After this layout: a value set in the middle of it isn't drawn until the next one.
+                let a = a.clone();
+                glib::idle_add_local_once(move || a.set_value(a.upper() - a.page_size()));
             }
         }
     });

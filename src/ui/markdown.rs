@@ -267,8 +267,7 @@ pub fn inline(s: &str, ctx: &mut Ctx) -> String {
 }
 
 fn accent() -> String {
-    let p = crate::theme::palette();
-    let a = p.accent;
+    let a = crate::theme::palette().accent_text;
     format!("#{:02X}{:02X}{:02X}", (a.0 * 255.0) as u8, (a.1 * 255.0) as u8, (a.2 * 255.0) as u8)
 }
 

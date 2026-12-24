@@ -132,6 +132,8 @@ pub struct Palette {
     pub dark: bool,
     /// The accent as a fill (CtrlColors.Accent): the ring, switches, the selection bar.
     pub accent: Rgb,
+    /// The accent as text (CtrlColors.AccentText): dark enough to read in light mode.
+    pub accent_text: Rgb,
     /// The ring's track (CtrlHeroRing).
     pub ring_track: Rgb,
 }
@@ -160,7 +162,7 @@ fn seed() -> (Rgb, bool) {
 
 #[allow(dead_code)]
 pub fn palette() -> Palette {
-    CURRENT.with(|c| c.get()).unwrap_or(Palette { dark: true, accent: SEED, ring_track: rgb(0x16171B) })
+    CURRENT.with(|c| c.get()).unwrap_or(Palette { dark: true, accent: SEED, accent_text: Tonal::from_seed(SEED, true).primary, ring_track: rgb(0x16171B) })
 }
 
 /// Runs [f] whenever the palette changes (light/dark, accent, options).
@@ -259,7 +261,7 @@ fn css(dark: bool, black: bool) -> (String, Palette) {
         chip = accent.rgba(if dark { 0.12 } else { 0.18 }),
         error_container = error.rgba(0.16),
     );
-    (css, Palette { dark, accent, ring_track })
+    (css, Palette { dark, accent, accent_text: t.primary, ring_track })
 }
 
 fn load_palette() {

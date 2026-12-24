@@ -339,7 +339,7 @@
 "This file has expired": "Ce fichier a expiré",
 "This file is from a newer FluxCtrl. Update the app first.": "Ce fichier provient d'une version plus récente de FluxCtrl. Mettez d'abord l'application à jour.",
 "This is the beginning of the conversation.": "C'est le début de la conversation.",
-"This isn't an FluxCtrl settings file": "Ce n'est pas un fichier de paramètres FluxCtrl",
+"This isn't a FluxCtrl settings file": "Ce n'est pas un fichier de paramètres FluxCtrl",
 "This server also offers single sign-on, which happens in a browser; FluxCtrl signs in with a password, so set one for your account on the website first.": "Ce serveur propose aussi l'authentification unique, qui se fait dans un navigateur ; FluxCtrl se connecte avec un mot de passe, définissez-en donc un pour votre compte sur le site.",
 "This server has no message search.": "Ce serveur n'a pas de recherche de messages.",
 "This server has voice and video turned off.": "Ce serveur a désactivé la voix et la vidéo.",

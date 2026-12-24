@@ -112,14 +112,13 @@ fn tab_bar(stack: &adw::ViewStack, tabs: &[(&'static str, &'static str, &'static
         let label = gtk::Label::builder().label(*title).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["ctrl-tab-label"]).build();
         let inner = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         inner.set_halign(gtk::Align::Center);
-        inner.append(&img);
+        // An unread dot on the icon's top right corner.
+        let o = gtk::Overlay::builder().child(&img).valign(gtk::Align::Center).build();
+        inner.append(&o);
         inner.append(&label);
-        // An unread dot on the tab.
-        let o = gtk::Overlay::new();
-        o.set_child(Some(&inner));
-        let dot = gtk::Box::builder().css_classes(["tab-dot"]).halign(gtk::Align::Start).valign(gtk::Align::Start).can_target(false).visible(false).build();
+        let dot = gtk::Box::builder().css_classes(["tab-dot"]).halign(gtk::Align::End).valign(gtk::Align::Start).can_target(false).visible(false).build();
         o.add_overlay(&dot);
-        let b = gtk::Button::builder().child(&o).css_classes(["ctrl-tab"]).tooltip_text(*title).build();
+        let b = gtk::Button::builder().child(&inner).css_classes(["ctrl-tab"]).tooltip_text(*title).build();
         b.update_property(&[gtk::accessible::Property::Label(title)]);
         let (st, n) = (stack.clone(), *name);
         b.connect_clicked(move |_| {
