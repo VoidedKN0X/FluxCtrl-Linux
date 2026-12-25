@@ -158,6 +158,7 @@ fn picture(url: &str, car: glib::WeakRef<adw::Carousel>) -> gtk::Widget {
 /// Downloads (with your token when the file is served by the API) and plays with GTK's player.
 fn media(win: &Window, item: &Item) -> gtk::Widget {
     let video = gtk::Video::builder().autoplay(true).loop_(item.gif).hexpand(true).vexpand(true).build();
+    crate::ui::quiet::video(&video);
     let spinner = gtk::Spinner::builder().spinning(true).halign(gtk::Align::Center).valign(gtk::Align::Center).width_request(32).height_request(32).build();
     let o = gtk::Overlay::new();
     o.set_child(Some(&video));

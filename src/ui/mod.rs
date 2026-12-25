@@ -19,6 +19,8 @@ pub mod home;
 pub mod images;
 pub mod inbox;
 pub mod cover;
+pub mod covered;
+pub mod quiet;
 pub mod lock;
 pub mod login;
 pub mod markdown;

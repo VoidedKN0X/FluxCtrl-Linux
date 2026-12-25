@@ -270,7 +270,8 @@ impl Api {
                     }
                 }
             }
-            if (status == 429 || status == 503) && attempt < 4 {
+            // 503 may come from a proxy after the server did it: only what changes nothing is asked again.
+            if (status == 429 || (status == 503 && method == reqwest::Method::GET)) && attempt < 4 {
                 let wait = v.get("retry_after").and_then(|r| r.as_f64()).or(retry_header).unwrap_or(1.0).clamp(0.05, 30.0);
                 if wait <= 30.0 && !code.starts_with("IP_AUTHORIZATION") && code != "EMAIL_CODE_RESEND_COOLDOWN" {
                     tokio::time::sleep(Duration::from_secs_f64(wait)).await;
