@@ -28,6 +28,7 @@ mod app;
 mod data;
 mod events;
 mod feedback;
+mod haptic;
 mod i18n;
 mod intact;
 mod notify;

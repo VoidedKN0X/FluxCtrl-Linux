@@ -255,7 +255,7 @@ fn reaction_chip(host: &Rc<dyn Host>, m: &Message, r: &Reaction) -> gtk::Widget 
     }
     let (h, msg, e, me) = (host.clone(), m.clone(), r.emoji.clone(), r.me);
     b.connect_clicked(move |_| {
-        crate::app::haptic("button-pressed");
+        crate::app::haptic(crate::haptic::TOUCH);
         h.react(&msg, &e, !me);
     });
     b.upcast()
@@ -414,8 +414,8 @@ pub fn row(host: &Rc<dyn Host>, m: &Message, first: bool, pending: bool) -> gtk:
         let lp = gtk::GestureLongPress::new();
         let (h, msg, o2) = (host.clone(), m.clone(), outer.clone());
         lp.connect_pressed(move |g, _, _| {
+            crate::haptic::haptic(crate::app_id(), crate::haptic::FIRM);
             g.set_state(gtk::EventSequenceState::Claimed);
-            crate::app::haptic("button-pressed");
             h.menu(o2.upcast_ref(), &msg);
         });
         outer.add_controller(lp);

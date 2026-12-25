@@ -125,6 +125,7 @@ pub fn channel_row(win: &Window, c: &Channel) -> gtk::Widget {
     let gesture = gtk::GestureLongPress::new();
     let b2 = b.clone();
     gesture.connect_pressed(move |g, _, _| {
+        crate::haptic::haptic(crate::app_id(), crate::haptic::FIRM);
         g.set_state(gtk::EventSequenceState::Claimed);
         chat_menu(&w, &b2, &c2);
     });

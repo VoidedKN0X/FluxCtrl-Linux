@@ -81,6 +81,7 @@ fn thread_row(win: &Window, c: &Channel, first: Option<&Message>) -> gtk::Widget
     let (w, c2, b2) = (win.clone(), c.clone(), b.clone());
     let lp = gtk::GestureLongPress::new();
     lp.connect_pressed(move |g, _, _| {
+        crate::haptic::haptic(crate::app_id(), crate::haptic::FIRM);
         g.set_state(gtk::EventSequenceState::Claimed);
         let joined = c2.member_count.is_some() && store::with(|s| s.read.contains_key(&c2.id));
         let mut items: Vec<(String, &'static str, bool, Box<dyn Fn()>)> = vec![];

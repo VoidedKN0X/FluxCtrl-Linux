@@ -53,6 +53,7 @@ fn guild_row(win: &Window, gid: &str) -> gtk::Widget {
     let (w, id, b2) = (win.clone(), gid.to_string(), b.clone());
     let lp = gtk::GestureLongPress::new();
     lp.connect_pressed(move |g, _, _| {
+        crate::haptic::haptic(crate::app_id(), crate::haptic::FIRM);
         g.set_state(gtk::EventSequenceState::Claimed);
         guild_menu(&w, &b2, &id);
     });
@@ -159,6 +160,7 @@ fn channel_row(win: &Window, c: &Channel, indent: bool) -> gtk::Widget {
     let (w, c3, b2) = (win.clone(), c.clone(), b.clone());
     let lp = gtk::GestureLongPress::new();
     lp.connect_pressed(move |g, _, _| {
+        crate::haptic::haptic(crate::app_id(), crate::haptic::FIRM);
         g.set_state(gtk::EventSequenceState::Claimed);
         channel_menu(&w, &b2, &c3);
     });
