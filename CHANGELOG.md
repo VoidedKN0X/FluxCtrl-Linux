@@ -4,6 +4,15 @@ What changed in each release of FluxCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.FluxCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.14 (2026-12-25)
+
+incoming calls didn't ring: the phone's service for ringtones and vibration refused the request, so there was only the notification. Now it's asked the right way, and the ringing ends when the caller hangs up and after a minute at most.
+**Fixed:** when the same person hung up and called again within a minute, the second call stopped ringing too early. When somebody else calls while it rings, the first notification goes away.
+**Fixed:** a damaged account, settings or app lock file is no longer treated as empty. It's kept next to the new one, and FluxCtrl tells you once. When it isn't clear whether the app lock is on, FluxCtrl waits for the phone's keyring instead of opening.
+**Fixed:** a change that the server sends on to another address is no longer counted as done; FluxCtrl says so.
+**Changed:** the keys on the PIN page stay in place when a message above them gets longer.
+Seen on a Fairphone 6 with a stand-in for the ringing service: ringing, the caller hanging up, and the end after a minute. Not tried: the real ringtone, answering, declining, two callers at once, and a server that sends changes on.
+
 ## v1.0.13 (2026-12-25)
 
 the app lock now covers everything of FluxCtrl, open dialogs included. After unlocking, the open chat and a half-typed message are still there.

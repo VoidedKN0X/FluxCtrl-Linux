@@ -91,6 +91,16 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.14" date="2026-12-25">
+      <description>
+        <p>Incoming calls didn't ring: the phone's service for ringtones and vibration refused the request, so there was only the notification. Now it's asked the right way, and the ringing ends when the caller hangs up and after a minute at most.</p>
+        <p>When the same person hung up and called again within a minute, the second call stopped ringing too early. When somebody else calls while it rings, the first notification goes away.</p>
+        <p>A damaged account, settings or app lock file is no longer treated as empty. It's kept next to the new one, and FluxCtrl tells you once. When it isn't clear whether the app lock is on, FluxCtrl waits for the phone's keyring instead of opening.</p>
+        <p>A change that the server sends on to another address is no longer counted as done; FluxCtrl says so.</p>
+        <p>The keys on the PIN page stay in place when a message above them gets longer.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/FluxCtrl-Linux/releases/tag/v1.0.14</url>
+    </release>
     <release version="1.0.13" date="2026-12-24">
       <description>
         <p>The app lock now covers everything of FluxCtrl, open dialogs included. After unlocking, the open chat and a half-typed message are still there.</p>
