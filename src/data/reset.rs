@@ -93,6 +93,9 @@ pub fn finish() {
         return;
     }
     settings::save(&settings::Settings::default());
+    for d in [super::data_dir(), super::config_dir()] {
+        crate::intact::forget(&d);
+    }
     NOTICE.store(said != SIGNED_OUT, Ordering::SeqCst);
     test_kill("unlocked");
     let _ = std::fs::remove_file(marker());
@@ -115,11 +118,19 @@ fn empty(dir: &Path, keep: &[&str]) -> bool {
     ok
 }
 
+/// The settings stay until the lock is gone, so before that: can they go at all? False: they couldn't.
+fn can_go(file: &Path) -> bool {
+    match std::fs::read(file) {
+        Ok(b) => crate::intact::write(file, &b).is_ok(),
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+    }
+}
+
 /// The sign-in, saved pictures and the last server. The lock's own state stays until all of it is
 /// gone (the settings are reset after that).
 async fn erase() -> bool {
     let keys = tokio::task::spawn_blocking(|| keyring::erase("token") & keyring::erase("webpush")).await.unwrap_or(false);
-    keys & empty(&super::data_dir(), &["lock.json", "reset-started"]) & empty(&super::cache_dir(), &[]) & empty(&super::config_dir(), &["settings.json"])
+    keys & can_go(&super::config_dir().join("settings.json")) & empty(&super::data_dir(), &["lock.json", "lock.json.copy", "lock.json.tries", "lock.json.writer", "reset-started"]) & empty(&super::cache_dir(), &[]) & empty(&super::config_dir(), &["settings.json"])
 }
 
 #[cfg(test)]

@@ -10,6 +10,8 @@ pub mod keyring;
 pub mod fake_keyring;
 pub mod guard;
 pub mod lock;
+pub mod lockstate;
+pub(crate) use crate::intact;
 pub mod reset;
 pub mod settings;
 

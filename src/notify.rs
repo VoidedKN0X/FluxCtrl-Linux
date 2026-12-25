@@ -30,8 +30,10 @@ use crate::store;
 thread_local! {
     /// The lines shown per channel notification.
     static LINES: RefCell<HashMap<String, Vec<String>>> = RefCell::new(HashMap::new());
-    static RING_ID: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+    static RING: std::cell::RefCell<Option<crate::feedback::Signal>> = const { std::cell::RefCell::new(None) };
     static RINGING: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// Counts the rings, so that the end of one doesn't end the next.
+    static RINGS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     static LISTENER: RefCell<Option<tokio::task::JoinHandle<()>>> = const { RefCell::new(None) };
 }
 
@@ -186,6 +188,10 @@ pub fn on_call(_s: &Rc<Session>, d: &Value) {
 
 fn ring(channel_id: &str, caller: &str) {
     let Some(app) = app() else { return };
+    // Somebody else calls while it rings: the newest call rings, the notification of the other one goes.
+    if let Some(other) = RINGING.with(|r| r.borrow().clone()) {
+        call_ended(&other);
+    }
     RINGING.with(|r| r.replace(Some(channel_id.to_string())));
     let mut n = Note::new(&f("{name} is calling", &[("name", &caller)]));
     n.set_body(Some(t("Voice call")));
@@ -198,10 +204,12 @@ fn ring(channel_id: &str, caller: &str) {
     n.add_button_with_target_value(t("Answer"), "app.answer-call", Some(&target));
     ntfyctrl::send(&app, Some(&format!("call-{channel_id}")), &n);
     ring_start();
-    // A ring lasts a minute at most.
+    // A ring lasts a minute at most; the same person may have hung up and called again since.
     let cid = channel_id.to_string();
+    let nth = RINGS.get() + 1;
+    RINGS.set(nth);
     glib::timeout_add_seconds_local_once(60, move || {
-        if RINGING.with(|r| r.borrow().as_deref() == Some(cid.as_str())) {
+        if RINGS.get() == nth {
             call_ended(&cid);
         }
     });
@@ -225,29 +233,14 @@ pub fn call_ended(channel_id: &str) {
     }
 }
 
-fn feedback_proxy() -> Option<gio::DBusProxy> {
-    gio::DBusProxy::for_bus_sync(gio::BusType::Session, gio::DBusProxyFlags::DO_NOT_LOAD_PROPERTIES, None, "org.sigxcpu.Feedback", "/org/sigxcpu/Feedback", "org.sigxcpu.Feedback", gio::Cancellable::NONE).ok()
-}
-
+/// Rings like a phone call until [ring_stop], a minute at most.
 fn ring_start() {
-    ring_stop();
-    let Some(p) = feedback_proxy() else { return };
-    let hints = glib::VariantDict::new(None).end();
-    let args = (crate::app_id(), "phone-incoming-call", hints, 60i32).to_variant();
-    p.call("TriggerFeedback", Some(&args), gio::DBusCallFlags::NONE, 2000, gio::Cancellable::NONE, |r| {
-        if let Ok(v) = r {
-            if let Some((id,)) = v.get::<(u32,)>() {
-                RING_ID.with(|c| c.set(Some(id)));
-            }
-        }
-    });
+    let s = crate::feedback::Signal::start(crate::app_id(), "phone-incoming-call", &[], 60);
+    RING.with(|r| r.replace(Some(s)));
 }
 
 pub fn ring_stop() {
-    let Some(id) = RING_ID.with(|c| c.take()) else { return };
-    if let Some(p) = feedback_proxy() {
-        p.call("EndFeedback", Some(&(id,).to_variant()), gio::DBusCallFlags::NONE, 2000, gio::Cancellable::NONE, |_| {});
-    }
+    RING.with(|r| r.take());
 }
 
 // ------------------------------------------------------------------ push through ntfy

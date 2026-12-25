@@ -24,12 +24,16 @@ const FEATURES: &str = "channel_threads";
 /// The instance FluxCtrl offers first.
 pub const DEFAULT_INSTANCE: &str = "fluxer.com";
 
+pub mod sent_on;
+
 #[derive(Debug, Clone)]
 pub enum ApiError {
     /// No answer: offline, DNS, TLS, timeout.
     Network(String),
     /// An error response: status, code (`INVALID_FORM_BODY`, …), message and the whole body.
     Http { status: u16, code: String, message: String, body: Value },
+    /// A change that would have gone on as a GET, in words ([sent_on]).
+    SentOn(String),
     /// The answer wasn't what the documentation says.
     Decode(String),
 }
@@ -55,6 +59,7 @@ impl ApiError {
     /// A sentence for a toast.
     pub fn text(&self) -> String {
         match self {
+            ApiError::SentOn(said) => said.clone(),
             ApiError::Network(_) => crate::i18n::t("Can't reach the server. Check your connection.").to_string(),
             ApiError::Http { status: 401, .. } => crate::i18n::t("You're signed out. Sign in again.").to_string(),
             ApiError::Http { status: 403, message, .. } if !message.is_empty() => message.clone(),
@@ -76,6 +81,7 @@ impl ApiError {
 impl std::fmt::Display for ApiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            ApiError::SentOn(said) => f.write_str(said),
             ApiError::Network(e) => write!(f, "network: {e}"),
             ApiError::Http { status, code, message, .. } => write!(f, "{status} {code}: {message}"),
             ApiError::Decode(e) => write!(f, "decode: {e}"),
@@ -153,6 +159,28 @@ fn http_client() -> reqwest::Client {
     .clone()
 }
 
+/// For everything that isn't a GET: only on the same server, and only as the change it is ([sent_on]).
+fn changes_client() -> reqwest::Client {
+    static C: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    C.get_or_init(|| {
+        http_client();
+        let policy = reqwest::redirect::Policy::custom(|a| {
+            let same = a.previous().first().is_some_and(|p| p.origin() == a.url().origin());
+            match sent_on::refuse(&a) {
+                Some(e) => a.error(e),
+                None if !same => {
+                    let host = a.url().host_str().unwrap_or("").to_string();
+                    a.error(sent_on::SentOn(host))
+                }
+                None if a.previous().len() > 5 => a.stop(),
+                None => a.follow(),
+            }
+        });
+        reqwest::Client::builder().user_agent(USER_AGENT).connect_timeout(Duration::from_secs(15)).timeout(Duration::from_secs(120)).redirect(policy).build().expect("http client")
+    })
+    .clone()
+}
+
 /// Reads /.well-known/fluxer.
 pub async fn discover(input: &str) -> Result<Instance> {
     let origin = normalise_origin(input);
@@ -196,6 +224,7 @@ pub struct Api {
     pub instance: Arc<Instance>,
     token: Arc<Mutex<Option<String>>>,
     http: reqwest::Client,
+    changes: reqwest::Client,
 }
 
 pub enum Body {
@@ -207,7 +236,7 @@ pub enum Body {
 
 impl Api {
     pub fn new(instance: Instance, token: Option<String>) -> Api {
-        Api { instance: Arc::new(instance), token: Arc::new(Mutex::new(token)), http: http_client() }
+        Api { instance: Arc::new(instance), token: Arc::new(Mutex::new(token)), http: http_client(), changes: changes_client() }
     }
 
     pub fn token(&self) -> Option<String> {
@@ -223,7 +252,8 @@ impl Api {
         let mut captcha: Option<String> = None;
         let mut sudo_retry = false;
         for attempt in 0..5 {
-            let mut rb = self.http.request(method.clone(), self.url(path)).header("X-Fluxer-Features", FEATURES).header("Accept-Language", crate::i18n::lang());
+            let http = if method == reqwest::Method::GET { &self.http } else { &self.changes };
+            let mut rb = http.request(method.clone(), self.url(path)).header("X-Fluxer-Features", FEATURES).header("Accept-Language", crate::i18n::lang());
             if let Some(t) = self.token() {
                 rb = rb.header("Authorization", t);
             }
@@ -245,7 +275,7 @@ impl Api {
                     rb.multipart(form)
                 }
             };
-            let resp = rb.send().await.map_err(|e| ApiError::Network(e.to_string()))?;
+            let resp = rb.send().await.map_err(|e| sent_on::message(&e).map_or_else(|| ApiError::Network(e.to_string()), ApiError::SentOn))?;
             let status = resp.status().as_u16();
             let retry_header = resp.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|s| s.parse::<f64>().ok());
             let bytes = resp.bytes().await.map_err(|e| ApiError::Network(e.to_string()))?;
@@ -416,5 +446,44 @@ mod preview_tests {
         assert!(!i.serves("https://media.chat.example.org.evil.example.net/a.png"));
         assert!(!i.serves("https://evil.example.net/?https://media.chat.example.org/"));
         assert!(i.serves("https://user@media.chat.example.org/a.png") && !i.serves("https://media.chat.example.org@evil.example.net/a.png"));
+    }
+}
+
+#[cfg(test)]
+mod redirect_tests {
+    use super::*;
+
+    async fn send(base: &str, m: reqwest::Method) -> std::result::Result<(), String> {
+        let a = Api::new(Instance { api: base.to_string(), ..Default::default() }, None);
+        a.request(m, "/old", Body::None, &[]).await.map(|_| ()).map_err(|e| e.text())
+    }
+
+    #[tokio::test]
+    async fn a_change_that_would_go_on_as_a_get_isnt_done() {
+        use reqwest::Method;
+        for status in [301, 302, 303] {
+            for m in [Method::DELETE, Method::POST, Method::PUT, Method::PATCH] {
+                let (base, seen) = sent_on::server(status, "/new", "{}");
+                let e = send(&base, m.clone()).await.unwrap_err();
+                assert!(e.contains("(127.0.0.1), so it wasn't carried out"), "{status} {m}: {e}");
+                // Sent once, and nothing went on.
+                let seen = seen.lock().unwrap();
+                assert!(seen.len() == 1 && seen[0].ends_with("/old"), "{seen:?}");
+            }
+        }
+        // With 307 and 308 the change itself goes on, and what is only read may always go on.
+        for (status, m) in [(307, Method::DELETE), (308, Method::POST), (302, Method::GET)] {
+            let (base, seen) = sent_on::server(status, "/new", "{}");
+            send(&base, m.clone()).await.unwrap();
+            let seen = seen.lock().unwrap();
+            assert!(seen.len() == 2 && seen[1] == format!("{m} /new"), "{seen:?}");
+        }
+        // To another server never, whatever the status.
+        for status in [301, 302, 303, 307, 308] {
+            let (other, there) = sent_on::server(200, "", "{}");
+            let (base, seen) = sent_on::server(status, &format!("{other}/new"), "{}");
+            assert!(send(&base, Method::POST).await.is_err());
+            assert!(seen.lock().unwrap().len() == 1 && there.lock().unwrap().is_empty());
+        }
     }
 }

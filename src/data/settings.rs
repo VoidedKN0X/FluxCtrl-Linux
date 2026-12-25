@@ -95,16 +95,16 @@ impl Settings {
     }
 }
 
-fn file() -> std::path::PathBuf {
+pub fn file() -> std::path::PathBuf {
     crate::data::config_dir().join("settings.json")
 }
 
 pub fn load() -> Settings {
-    std::fs::read(file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    crate::intact::load(&file())
 }
 
 pub fn save(s: &Settings) {
-    let _ = crate::data::write_private(&file(), &serde_json::to_vec_pretty(s).unwrap_or_default());
+    let _ = crate::intact::write(&file(), &serde_json::to_vec_pretty(s).unwrap_or_default());
 }
 
 pub fn update(f: impl FnOnce(&mut Settings)) -> Settings {

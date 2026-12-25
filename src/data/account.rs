@@ -24,17 +24,17 @@ impl Account {
     }
 }
 
-fn file() -> std::path::PathBuf {
+pub fn file() -> std::path::PathBuf {
     crate::data::config_dir().join("account.json")
 }
 
 pub fn load() -> Option<Account> {
-    let a: Account = std::fs::read(file()).ok().and_then(|b| serde_json::from_slice(&b).ok())?;
-    (!a.user_id.is_empty()).then_some(a)
+    let a: Account = crate::intact::load(&file());
+    (!a.user_id.is_empty() && !a.instance.origin.is_empty()).then_some(a)
 }
 
 pub fn save(a: &Account) {
-    let _ = crate::data::write_private(&file(), &serde_json::to_vec_pretty(a).unwrap_or_default());
+    let _ = crate::intact::write(&file(), &serde_json::to_vec_pretty(a).unwrap_or_default());
 }
 
 /// What a token sealed with the app lock's key starts with in the keyring.
@@ -177,6 +177,8 @@ fn plain_in_keyring(a: &Account) -> bool {
 pub fn forget(a: &Account) {
     crate::data::keyring::delete("token", &a.key());
     crate::data::keyring::delete("webpush", &a.key());
+    // What was kept of a damaged file first: with the account's file gone, nothing would ask for it any more.
+    crate::intact::forget(&crate::data::config_dir());
     let _ = std::fs::remove_file(file());
 }
 

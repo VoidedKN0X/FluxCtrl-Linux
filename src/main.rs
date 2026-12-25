@@ -27,7 +27,9 @@ mod api;
 mod app;
 mod data;
 mod events;
+mod feedback;
 mod i18n;
+mod intact;
 mod notify;
 mod ntfyctrl;
 mod rt;
@@ -266,19 +268,15 @@ fn main() -> glib::ExitCode {
     }
     data::guard::harden_process();
     let _ = rt::rt();
+    // How the lock's file is, before anything is written.
+    data::lock::init();
     // "Forgot PIN?": what it started is finished before anything shows.
     data::reset::finish();
     // The app lock's state in the keyring and in the app's files are brought in line, off the start
     // path (it asks the keyring). A lock that was taken off by deleting a file comes back on.
     std::thread::spawn(|| {
-        if data::lock::reconcile() {
-            gtk::glib::MainContext::default().invoke(|| {
-                match ui::window::Window::current() {
-                    Some(w) => w.show_lock(),
-                    None => data::lock::lock(),
-                }
-            });
-        }
+        let turned_on = data::lock::reconcile();
+        gtk::glib::MainContext::default().invoke(move || ui::lock::settled(turned_on));
     });
     gio::resources_register_include!("fluxctrl.gresource").expect("bundled resources");
     glib::set_application_name("FluxCtrl");
