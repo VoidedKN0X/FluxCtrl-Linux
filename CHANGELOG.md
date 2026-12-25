@@ -4,6 +4,10 @@ What changed in each release of FluxCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.FluxCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.15 (2026-12-25)
+
+New: short vibrations on tabs, switches and PIN keys, and a firmer one for a wrong PIN and for holding a chat, community, channel, thread or message, in the same places as on Android. They follow the phone's own feedback setting. Tried on the phone: tabs, switches, the PIN and holding a chat; the others go by the code. Fingerprint not tried.
+
 ## v1.0.14 (2026-12-25)
 
 incoming calls didn't ring: the phone's service for ringtones and vibration refused the request, so there was only the notification. Now it's asked the right way, and the ringing ends when the caller hangs up and after a minute at most.

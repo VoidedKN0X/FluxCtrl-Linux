@@ -91,6 +91,12 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.15" date="2026-12-25">
+      <description>
+        <p>New: short vibrations on tabs, switches and PIN keys, and a firmer one for a wrong PIN and for holding a chat, community, channel, thread or message, in the same places as on Android. They follow the phone's own feedback setting. Tried on the phone: tabs, switches, the PIN and holding a chat; the others go by the code. Fingerprint not tried.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/FluxCtrl-Linux/releases/tag/v1.0.15</url>
+    </release>
     <release version="1.0.14" date="2026-12-25">
       <description>
         <p>Incoming calls didn't ring: the phone's service for ringtones and vibration refused the request, so there was only the notification. Now it's asked the right way, and the ringing ends when the caller hangs up and after a minute at most.</p>
