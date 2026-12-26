@@ -448,14 +448,18 @@ fn flow_page(win: &Window, title: &str, intro: String, verify_current: bool, ver
                 }
             };
             let do_finish = {
-                let (p, finish, pgc) = (p.clone(), finish.clone(), pgc.clone());
+                let (p, finish, pgc, w) = (p.clone(), finish.clone(), pgc.clone(), w.clone());
                 move |pin: String| {
                     p.set_enabled(false);
-                    let (p2, finish, close) = (p.clone(), finish.clone(), close.clone());
+                    let (p2, finish, close, w) = (p.clone(), finish.clone(), close.clone(), w.clone());
                     let stay = pgc.borrow().as_ref().map(Stay::new);
                     rt::spawn_local(async move {
                         let ok = finish(pin).await;
                         drop(stay);
+                        // The app locked meanwhile: it stays locked, or the lock is gone and so is its page.
+                        if ok && verify_only && !lock::enabled() && crate::ui::cover::shown(w.widget()) {
+                            unlock(&w);
+                        }
                         if ok {
                             close();
                         } else {
@@ -470,11 +474,17 @@ fn flow_page(win: &Window, title: &str, intro: String, verify_current: bool, ver
                 0 => {
                     p.set_enabled(false);
                     let (p2, step, intro, do_finish) = (p.clone(), step.clone(), intro2.clone(), do_finish.clone());
-                    let pgc = pgc.clone();
+                    let (pgc, w) = (pgc.clone(), w.clone());
                     rt::spawn_local(async move {
                         let r = rt::run(lock::unlock_with_pin(pin.clone())).await;
                         p2.set_enabled(true);
                         p2.clear();
+                        // The app locked while the PIN was checked: it stays locked.
+                        if crate::ui::cover::shown(w.widget()) {
+                            lock::lock();
+                            p2.set_message(t("Enter your current PIN"), false);
+                            return;
+                        }
                         // Left while the PIN was checked: nothing is turned on or off any more.
                         if !pgc.borrow().as_ref().is_some_and(in_front) {
                             return;
@@ -563,11 +573,12 @@ pub fn change(win: &Window) {
 
 pub fn disable(win: &Window) {
     flow_page(win, t("Turn off app lock"), t("Enter your app PIN to turn the lock off.").into(), true, true, Rc::new(|_pin| Box::pin(async move {
+        let at = lock::locks();
         // The sign-in goes back to plain keyring storage while the lock's key is still there.
         if !rt::thread(|| crate::data::account::rewrap(true)).await {
             return false;
         }
-        rt::run(lock::disable()).await
+        rt::run(lock::disable_since(at)).await
     })));
 }
 

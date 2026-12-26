@@ -318,7 +318,21 @@ async fn clear_mark() -> bool {
 /// still on and nothing changed.
 #[must_use]
 pub async fn disable() -> bool {
+    turn_off(None).await
+}
+
+/// The same for a request made when the app had been locked `at` times: when the lock came on meanwhile, it stays on.
+pub async fn disable_since(at: u32) -> bool {
+    turn_off(Some(at)).await
+}
+
+async fn turn_off(at: Option<u32>) -> bool {
     if !clear_mark().await {
+        return false;
+    }
+    // (The keyring can take long to answer.)
+    if at.is_some_and(|at| locks() != at) {
+        sync_mark().await;
         return false;
     }
     if !FILE.turn_off() {

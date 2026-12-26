@@ -103,16 +103,17 @@ pub fn load() -> Settings {
     crate::intact::load(&file())
 }
 
-pub fn save(s: &Settings) {
-    crate::saved::json(s, |b| crate::intact::write(&file(), b));
+pub fn save(s: &Settings) -> bool {
+    crate::saved::json(s, |b| crate::intact::write(&file(), b))
 }
 
+/// Changes a setting. What comes back is what holds from now on: without room to save it, the old one.
 pub fn update(f: impl FnOnce(&mut Settings)) -> Settings {
     let mut s = load();
     f(&mut s);
-    save(&s);
+    let kept = save(&s);
     crate::events::emit(&crate::events::Event::Settings);
-    s
+    if kept { s } else { load() }
 }
 
 /// Puts an emoji first in the recent list (at most 24).

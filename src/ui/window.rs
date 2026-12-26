@@ -273,6 +273,25 @@ impl Window {
         }
     }
 
+    /// The open page with this name. One that is just closing is still found by its name until it has slid away,
+    /// but can't be gone back to: it gives its name up.
+    pub fn open_page(&self, tag: &str) -> Option<adw::NavigationPage> {
+        let p = self.0.nav.find_page(tag)?;
+        if self.0.nav.navigation_stack().iter::<adw::NavigationPage>().flatten().any(|q| q == p) {
+            return Some(p);
+        }
+        p.set_tag(None);
+        None
+    }
+
+    /// From a notification: the chat, over the first page or where it is open already.
+    fn open_chat(&self, id: &str, reply: bool) {
+        if self.open_page(&format!("chat:{id}")).is_none() {
+            self.to_home();
+        }
+        crate::ui::chat::open(self, id, reply);
+    }
+
     fn run_pending(&self) {
         // Also when the time away is up and the lock screen is only about to show: it waits for the unlock.
         if lock::needs_unlock() || crate::session::current().is_none() {
@@ -281,21 +300,14 @@ impl Window {
         let list = std::mem::take(&mut *self.0.pending.borrow_mut());
         for p in list {
             match p {
-                Pending::Channel(id) => {
-                    self.to_home();
-                    crate::ui::chat::open(self, &id, false);
-                }
-                Pending::Reply(id) => {
-                    self.to_home();
-                    crate::ui::chat::open(self, &id, true);
-                }
+                Pending::Channel(id) => self.open_chat(&id, false),
+                Pending::Reply(id) => self.open_chat(&id, true),
                 Pending::Tab(name) => {
                     self.to_home();
                     crate::ui::home::select_tab(&name);
                 }
                 Pending::Answer(id) => {
-                    self.to_home();
-                    crate::ui::chat::open(self, &id, false);
+                    self.open_chat(&id, false);
                     crate::ui::call::join(self, &id);
                 }
                 Pending::Invite(code) => crate::ui::guilds::invite(self, &code),

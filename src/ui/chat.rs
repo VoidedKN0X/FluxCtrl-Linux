@@ -212,12 +212,39 @@ pub fn open(win: &Window, channel_id: &str, reply: bool) {
         return;
     }
     let tag = format!("chat:{channel_id}");
-    if let Some(p) = win.nav().find_page(&tag) {
-        win.nav().pop_to_page(&p);
+    if let Some(p) = win.open_page(&tag) {
+        if win.nav().visible_page().as_ref() != Some(&p) {
+            win.nav().pop_to_page(&p);
+        }
+        if reply {
+            write(&p);
+        }
         return;
     }
     let page = page(win, ch, reply);
     win.push(&page);
+}
+
+/// The cursor goes to where you write (the chat was open already).
+fn write(page: &adw::NavigationPage) {
+    fn field(w: &gtk::Widget) -> Option<gtk::TextView> {
+        w.downcast_ref::<gtk::TextView>().filter(|v| v.is_editable()).cloned().or_else(|| {
+            let mut c = w.first_child();
+            while let Some(ch) = c {
+                if let Some(v) = field(&ch) {
+                    return Some(v);
+                }
+                c = ch.next_sibling();
+            }
+            None
+        })
+    }
+    let page = page.clone();
+    glib::timeout_add_local_once(std::time::Duration::from_millis(400), move || {
+        if let Some(v) = field(page.upcast_ref()) {
+            v.grab_focus();
+        }
+    });
 }
 
 fn page(win: &Window, ch: Channel, reply: bool) -> adw::NavigationPage {
@@ -1445,7 +1472,9 @@ impl Chat {
                         w.toast(&e.text());
                     } else {
                         draft::keep_edit(&c.account, &m.id, raw);
-                        w.toast(&format!("{} {}", e.text(), t("Your edit is kept: choose Edit on that message again.")));
+                        let why = e.text();
+                        let dot = if why.ends_with(['.', '!', '?']) { "" } else { "." };
+                        w.toast(&format!("{why}{dot} {}", t("Your edit is kept: choose Edit on that message again.")));
                     }
                 }
             });
