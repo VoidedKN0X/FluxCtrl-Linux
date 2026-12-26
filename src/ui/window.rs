@@ -167,6 +167,15 @@ impl Window {
         }
         crate::data::account::load();
         tell_unreadable(self.widget());
+        let me = self.clone();
+        crate::saved::on_failure(move || {
+            let now = me.widget().is_visible() && !(crate::data::lock::enabled() && !crate::data::lock::is_open());
+            if now {
+                me.toast(crate::i18n::t("This couldn't be saved. Is this phone's storage full?"));
+            }
+            now
+        });
+        crate::saved::later();
         // Long runs and large text (FLUXCTRL_TEST_SOAK=<s> with FLUXCTRL_TEST_SOAK_IDS="guild channel dm user",
         // FLUXCTRL_TEST_FONT / CTRL_FONT_SCALE).
         #[cfg(feature = "testhooks")]
@@ -265,7 +274,8 @@ impl Window {
     }
 
     fn run_pending(&self) {
-        if lock::enabled() && lock::is_locked() || crate::session::current().is_none() {
+        // Also when the time away is up and the lock screen is only about to show: it waits for the unlock.
+        if lock::needs_unlock() || crate::session::current().is_none() {
             return;
         }
         let list = std::mem::take(&mut *self.0.pending.borrow_mut());

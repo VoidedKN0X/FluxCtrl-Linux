@@ -104,7 +104,7 @@ pub fn load() -> Settings {
 }
 
 pub fn save(s: &Settings) {
-    let _ = crate::intact::write(&file(), &serde_json::to_vec_pretty(s).unwrap_or_default());
+    crate::saved::json(s, |b| crate::intact::write(&file(), b));
 }
 
 pub fn update(f: impl FnOnce(&mut Settings)) -> Settings {

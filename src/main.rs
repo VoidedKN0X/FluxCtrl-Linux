@@ -34,6 +34,7 @@ mod intact;
 mod notify;
 mod ntfyctrl;
 mod rt;
+mod saved;
 mod session;
 mod store;
 mod theme;

@@ -506,5 +506,6 @@
 "App lock: what it saved was damaged, so the lock is off now. Set a PIN again, and sign in again where the app asks for it.": "Verrouillage de l'appli : ses données étaient abîmées, le verrouillage est donc désactivé. Choisissez de nouveau un code PIN et reconnectez-vous là où l'appli le demande.",
 "Settings: some are back to what they were at the start. Check them.": "Paramètres : certains sont revenus à leur valeur de départ. Vérifiez-les.",
 "Your sign-in: if FluxCtrl asks for it, sign in again.": "Votre connexion : reconnectez-vous si FluxCtrl vous le demande.",
-"The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in FluxCtrl.": "Le serveur a renvoyé cette modification vers une autre adresse ({host}), elle n'a donc pas été effectuée. Vérifiez l'adresse du serveur dans FluxCtrl."
+"The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in FluxCtrl.": "Le serveur a renvoyé cette modification vers une autre adresse ({host}), elle n'a donc pas été effectuée. Vérifiez l'adresse du serveur dans FluxCtrl.",
+"This couldn't be saved. Is this phone's storage full?": "Cela n'a pas pu être enregistré. Le stockage de ce téléphone est-il plein ?"
 }

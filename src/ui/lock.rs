@@ -300,6 +300,7 @@ fn unlock(win: &Window) {
         win.toast(t("Unlocked, but this couldn't be saved. Is this phone's storage full?"));
     }
     crate::ui::window::tell_unreadable(win.widget());
+    crate::saved::later();
 }
 
 /// The lock screen over the whole window, until the PIN or a fingerprint unlocks it.
@@ -502,6 +503,9 @@ fn flow_page(win: &Window, title: &str, intro: String, verify_current: bool, ver
 }
 
 pub fn enable(win: &Window) {
+    if lock::enabled() {
+        return;
+    }
     flow_page(win, t("Choose an app PIN"), f("At least {n} digits, different from your phone's PIN. If you forget it, resetting the app lock signs you out and deletes what FluxCtrl keeps on this phone.", &[("n", &PIN_MIN)]), false, false, Rc::new(|pin| Box::pin(async move {
         if !rt::run(lock::set_up(pin)).await {
             return false;

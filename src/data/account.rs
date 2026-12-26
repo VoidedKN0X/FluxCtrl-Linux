@@ -34,7 +34,7 @@ pub fn load() -> Option<Account> {
 }
 
 pub fn save(a: &Account) {
-    let _ = crate::intact::write(&file(), &serde_json::to_vec_pretty(a).unwrap_or_default());
+    crate::saved::json(a, |b| crate::intact::write(&file(), b));
 }
 
 /// What a token sealed with the app lock's key starts with in the keyring.
