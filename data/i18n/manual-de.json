@@ -488,5 +488,6 @@
 "Settings: some are back to what they were at the start. Check them.": "Einstellungen: Einige sind wieder wie am Anfang. Prüfe sie.",
 "Your sign-in: if FluxCtrl asks for it, sign in again.": "Deine Anmeldung: Melde dich neu an, wenn FluxCtrl danach fragt.",
 "The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in FluxCtrl.": "Der Server hat diese Änderung an eine andere Adresse ({host}) weitergeleitet, deshalb wurde sie nicht ausgeführt. Prüfe die Serveradresse in FluxCtrl.",
-"This couldn't be saved. Is this phone's storage full?": "Das konnte nicht gespeichert werden. Ist der Speicher dieses Telefons voll?"
+"This couldn't be saved. Is this phone's storage full?": "Das konnte nicht gespeichert werden. Ist der Speicher dieses Telefons voll?",
+ "Touch the fingerprint sensor": "Berühre den Fingerabdrucksensor"
 }
