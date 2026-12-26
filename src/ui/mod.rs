@@ -19,6 +19,7 @@ pub mod guilds;
 pub mod home;
 pub mod images;
 pub mod inbox;
+pub mod draft;
 pub mod cover;
 pub mod covered;
 pub mod quiet;

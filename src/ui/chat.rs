@@ -16,6 +16,7 @@ use crate::events::{self, Event, Kind};
 use crate::i18n::{f, plural, t};
 use crate::session;
 use crate::store::{self, perm};
+use crate::ui::draft::{self, Attach, Draft};
 use crate::ui::message::{self, Host};
 use crate::ui::widgets::*;
 use crate::ui::window::Window;
@@ -44,14 +45,6 @@ pub struct Chat {
     stick: Cell<bool>,
 }
 
-#[derive(Clone)]
-struct Attach {
-    name: String,
-    mime: String,
-    bytes: Vec<u8>,
-    spoiler: bool,
-}
-
 impl Attach {
     /// The name it's sent under: a spoiler starts with SPOILER_.
     fn sent_name(&self) -> String {
@@ -66,12 +59,28 @@ struct Composer {
     reply_ping: Cell<bool>,
     editing: RefCell<Option<Message>>,
     files: RefCell<Vec<Attach>>,
+    /// The new message, while a sent one is being edited.
+    aside: RefCell<Draft>,
+    /// The account this page belongs to.
+    account: String,
+    closed: Cell<bool>,
     bar: gtk::Box,
     bar_label: gtk::Label,
     ping: gtk::ToggleButton,
     files_box: gtk::Box,
     suggest: gtk::Box,
     last_typing: Cell<i64>,
+}
+
+fn text_of(b: &gtk::TextBuffer) -> String {
+    b.text(&b.start_iter(), &b.end_iter(), false).to_string()
+}
+
+impl Composer {
+    /// The new message as it is now.
+    fn draft(&self, b: &gtk::TextBuffer) -> Draft {
+        Draft { text: text_of(b), reply: self.reply.borrow().clone(), quiet_reply: !self.reply_ping.get(), files: self.files.borrow().clone() }
+    }
 }
 
 #[derive(Clone)]
@@ -1071,15 +1080,29 @@ impl Chat {
         let send = gtk::Button::builder().icon_name("document-send-symbolic").css_classes(["composer-send"]).tooltip_text(t("Send")).valign(gtk::Align::End).sensitive(false).build();
         row.append(&send);
         root.append(&row);
-        let comp = Rc::new(Composer { view: view.clone(), send: send.clone(), reply: RefCell::new(None), reply_ping: Cell::new(true), editing: RefCell::new(None), files: RefCell::new(vec![]), bar, bar_label, ping: ping.clone(), files_box, suggest, last_typing: Cell::new(0) });
+        let comp = Rc::new(Composer { view: view.clone(), send: send.clone(), reply: RefCell::new(None), reply_ping: Cell::new(true), editing: RefCell::new(None), files: RefCell::new(vec![]), aside: Default::default(), account: session::me(), closed: Cell::new(false), bar, bar_label, ping: ping.clone(), files_box, suggest, last_typing: Cell::new(0) });
         self.composer.replace(Some(comp.clone()));
+        // What was left here (before anything listens: that isn't typing).
+        let left = draft::take(&comp.account, &self.channel_id);
+        self.show(&comp, left.draft);
+        if let Some((m, text)) = left.editing {
+            self.show_edit(&comp, &m, &text);
+        }
+        placeholder.set_visible(view.buffer().char_count() == 0);
         // Text changes: placeholder, send button, typing, autocomplete.
         let (me, c2, ph) = (Rc::downgrade(&self), comp.clone(), placeholder.clone());
         // The buffer's handlers hold the composer, which holds the view and so the buffer: let go of
         // them when the chat's page is closed.
         {
             let buf = view.buffer();
+            let (keep, channel) = (RefCell::new(Some(comp.clone())), self.channel_id.clone());
             crate::ui::release::on_close(&view, move || {
+                if let Some(c) = keep.take() {
+                    c.closed.set(true);
+                    let editing = c.editing.borrow_mut().take().map(|m| (m, text_of(&buf)));
+                    let draft = if editing.is_some() { c.aside.take() } else { c.draft(&buf) };
+                    draft::leave(&c.account, &channel, draft::Left { draft, editing });
+                }
                 // SAFETY: a live GObject; dropping its handlers frees their closures.
                 unsafe { glib::gobject_ffi::g_signal_handlers_destroy(buf.as_ptr() as *mut glib::gobject_ffi::GObject) };
             });
@@ -1189,36 +1212,90 @@ impl Chat {
         });
     }
 
-    fn cancel_bar(&self, c: &Composer) {
-        let was_edit = c.editing.borrow_mut().take().is_some();
+    fn cancel_bar(self: &Rc<Self>, c: &Rc<Composer>) {
+        if c.editing.take().is_some() {
+            return self.after_edit(c);
+        }
         c.reply.replace(None);
         c.bar.set_visible(false);
-        if was_edit {
-            c.view.buffer().set_text("");
+    }
+
+    /// The edit is over: back to the new message.
+    fn after_edit(self: &Rc<Self>, c: &Rc<Composer>) {
+        // (With files that were added during the edit.)
+        let files = c.files.take();
+        self.show(c, c.aside.take().then(Draft { files, ..Default::default() }));
+    }
+
+    /// Puts a new message in the field.
+    fn show(self: &Rc<Self>, c: &Rc<Composer>, d: Draft) {
+        c.view.buffer().set_text(&d.text);
+        c.files.replace(d.files);
+        self.draw_files(c);
+        c.reply.replace(None);
+        c.bar.set_visible(false);
+        if let Some(m) = d.reply {
+            self.show_reply(c, &m, !d.quiet_reply);
+        }
+    }
+
+    /// A message that wasn't sent comes back, in front of what was written since.
+    fn give_back(self: &Rc<Self>, c: &Rc<Composer>, d: Draft) {
+        if c.closed.get() {
+            draft::leave(&c.account, &self.channel_id, draft::Left { draft: d, editing: None });
+        } else if c.editing.borrow().is_some() {
+            let since = c.aside.take();
+            c.aside.replace(d.then(since));
+        } else {
+            let since = c.draft(&c.view.buffer());
+            self.show(c, d.then(since));
         }
     }
 
     fn start_reply(self: &Rc<Self>, m: &Message) {
         let Some(c) = self.composer.borrow().clone() else { return };
-        c.editing.replace(None);
+        if c.editing.take().is_some() {
+            self.after_edit(&c);
+        }
+        self.show_reply(&c, m, true);
+        c.view.grab_focus();
+    }
+
+    fn show_reply(&self, c: &Composer, m: &Message, ping: bool) {
         c.reply.replace(Some(m.clone()));
         let name = store::with(|s| s.name(&m.author.id, self.guild_id.as_deref()));
         c.bar_label.set_label(&f("Replying to {name}", &[("name", &name)]));
         c.ping.set_visible(m.author.id != session::me());
-        c.ping.set_active(true);
+        c.ping.set_active(ping);
+        c.reply_ping.set(ping);
         c.bar.set_visible(true);
-        c.view.grab_focus();
     }
 
     fn start_edit(self: &Rc<Self>, m: &Message) {
         let Some(c) = self.composer.borrow().clone() else { return };
+        let text = draft::take_edit(&c.account, &m.id).unwrap_or_else(|| m.content.clone());
+        self.show_edit(&c, m, &text);
+        c.view.grab_focus();
+    }
+
+    fn show_edit(self: &Rc<Self>, c: &Rc<Composer>, m: &Message, text: &str) {
+        let b = c.view.buffer();
+        match c.editing.take() {
+            // From one edit to another: the first waits for "Edit" on its message.
+            Some(old) if old.id != m.id && text_of(&b) != old.content => draft::keep_edit(&c.account, &old.id, text_of(&b)),
+            Some(_) => {}
+            None => {
+                c.aside.replace(c.draft(&b));
+                c.files.take();
+                self.draw_files(c);
+            }
+        }
         c.reply.replace(None);
         c.editing.replace(Some(m.clone()));
         c.bar_label.set_label(t("Editing message"));
         c.ping.set_visible(false);
         c.bar.set_visible(true);
-        c.view.buffer().set_text(&m.content);
-        c.view.grab_focus();
+        b.set_text(text);
     }
 
     fn pick_files(self: &Rc<Self>) {
@@ -1353,14 +1430,23 @@ impl Chat {
             return;
         }
         // An edit.
-        if let Some(m) = c.editing.borrow_mut().take() {
-            c.bar.set_visible(false);
-            b.set_text("");
+        let edited = c.editing.take();
+        if let Some(m) = edited {
+            c.files.replace(files);
+            self.after_edit(&c);
             let (w, path) = (self.win.clone(), format!("/channels/{}/messages/{}", m.channel_id, m.id));
+            let me = self.clone();
             crate::rt::spawn_local(async move {
                 let r = session::call(move |a| async move { a.patch(&path, &json!({"content": text})).await }).await;
                 if let Err(e) = r {
-                    w.toast(&e.text());
+                    // Back in the field when nothing else is there by now; else it waits for "Edit" on its message.
+                    if !c.closed.get() && c.editing.borrow().is_none() && c.draft(&c.view.buffer()).is_empty() {
+                        me.show_edit(&c, &m, &raw);
+                        w.toast(&e.text());
+                    } else {
+                        draft::keep_edit(&c.account, &m.id, raw);
+                        w.toast(&format!("{} {}", e.text(), t("Your edit is kept: choose Edit on that message again.")));
+                    }
                 }
             });
             return;
@@ -1383,6 +1469,7 @@ impl Chat {
         let nonce = format!("{}", (crate::data::now() as u64) << 22 | (rand::random::<u32>() as u64 & 0x3FFFFF));
         let mut body = json!({"content": text, "nonce": nonce});
         let reply = c.reply.borrow_mut().take();
+        let again = Draft { text: raw, reply: reply.clone(), quiet_reply: !c.reply_ping.get(), files: files.clone() };
         if let Some(r) = &reply {
             body["message_reference"] = json!({"message_id": r.id, "channel_id": r.channel_id});
             if !c.reply_ping.get() {
@@ -1436,12 +1523,7 @@ impl Chat {
                     me.pending.borrow_mut().retain(|(k, _)| *k != nonce);
                     me.clone().render_all();
                     me.win.toast(&e.text());
-                    if let Some(c) = me.composer.borrow().as_ref() {
-                        let b = c.view.buffer();
-                        if b.char_count() == 0 {
-                            b.set_text(&text);
-                        }
-                    }
+                    me.give_back(&c, again);
                 }
             }
         });
