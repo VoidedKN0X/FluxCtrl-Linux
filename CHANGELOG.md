@@ -4,6 +4,10 @@ What changed in each release of FluxCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.FluxCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.16 (2026-12-26)
+
+Tapping a notification for the chat that is already open no longer takes you to the list of chats; "Reply" puts the cursor in that chat, and what you had typed stays. What you were writing stays when you leave a chat, for each channel apart. A message or an edit that couldn't be sent comes back with its files and the message it answers. Drafts are kept in memory only, so they go when you close FluxCtrl. Links, notifications and other apps only open a page, or put text ready for you to send; nothing is sent or changed without a tap in FluxCtrl. Turning on "Unlock with fingerprint" asks for your PIN first. When the app locks, or you leave the PIN page, while the lock is being turned off, the lock stays on. A setting that can't be saved is said, and a "Colour from wallpaper" that couldn't be saved no longer leaves the new colours. Checked on a Fairphone 6 with a made-up account on a stand-in server on the phone itself; not tried with Fluxer's own server, with a real finger, or with real calls.
+
 ## v1.0.15 (2026-12-25)
 
 New: short vibrations on tabs, switches and PIN keys, and a firmer one for a wrong PIN and for holding a chat, community, channel, thread or message, in the same places as on Android. They follow the phone's own feedback setting. Tried on the phone: tabs, switches, the PIN and holding a chat; the others go by the code. Fingerprint not tried.
