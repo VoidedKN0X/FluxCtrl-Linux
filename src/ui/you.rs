@@ -81,11 +81,20 @@ fn set_status(win: &Window, status: &str) {
     if let Some(gw) = session::current().and_then(|s| s.gateway()) {
         gw.presence(status, None);
     }
-    store::with_mut(|s| s.status = status.to_string());
+    let before = store::with_mut(|s| std::mem::replace(&mut s.status, status.to_string()));
     events::emit(&events::Event::Me);
     let (w, st) = (win.clone(), status.to_string());
+    let (new, stays) = (st.clone(), session::stays());
     crate::rt::spawn_local(async move {
         if let Err(e) = session::call(move |a| async move { a.patch("/users/@me/settings", &json!({"status": st})).await }).await {
+            // Not taken: the one from before again, unless it was changed once more meanwhile.
+            if stays() && store::with(|s| s.status == new) {
+                if let Some(gw) = session::current().and_then(|s| s.gateway()) {
+                    gw.presence(&before, None);
+                }
+                store::with_mut(|s| s.status = before);
+                events::emit(&events::Event::Me);
+            }
             w.toast(&e.text());
         }
     });

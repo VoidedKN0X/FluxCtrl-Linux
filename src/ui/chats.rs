@@ -196,6 +196,7 @@ thread_local! {
     static MENU: RefCell<glib::WeakRef<gtk::Popover>> = RefCell::new(glib::WeakRef::new());
     static AFTER_MENU: RefCell<Vec<std::rc::Weak<dyn Fn()>>> = const { RefCell::new(vec![]) };
     static PRESSED: Cell<Option<std::time::Instant>> = const { Cell::new(None) };
+    static ASKS_AGAIN: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Sees when a finger or a mouse button goes down on the window and up again, and takes nothing.
@@ -238,6 +239,13 @@ pub fn after_menu(draw: &Rc<dyn Fn()>) {
     if !pressed && !MENU.with(|m| m.borrow().upgrade()).is_some_and(|p| p.is_visible() && p.is_mapped()) {
         return draw();
     }
+    // (Its end missed, and nothing else to ask again: once more when the 15 s are over.)
+    if pressed && !ASKS_AGAIN.replace(true) {
+        glib::timeout_add_local_once(std::time::Duration::from_secs(15), || {
+            ASKS_AGAIN.set(false);
+            draw_waiting();
+        });
+    }
     let draw = Rc::downgrade(draw);
     AFTER_MENU.with(|l| {
         let mut l = l.borrow_mut();
@@ -250,7 +258,11 @@ pub fn after_menu(draw: &Rc<dyn Fn()>) {
 /// Says that `pop` is the menu to wait for (after_menu).
 pub fn note_menu(pop: &gtk::Popover) {
     pop.connect_map(|p| MENU.with(|m| m.borrow().set(Some(p))));
-    pop.connect_unmap(|_| draw_waiting());
+    // (The finger that held the menu open went up on the menu: the window never heard of it.)
+    pop.connect_unmap(|_| {
+        PRESSED.set(None);
+        draw_waiting();
+    });
 }
 
 /// A popover menu of (label, icon, danger, action).

@@ -34,6 +34,12 @@ pub fn current() -> Option<Rc<Session>> {
     CURRENT.with(|c| c.borrow().clone())
 }
 
+/// Whether this is still the same session, for an answer that comes after signing out or another sign-in.
+pub fn stays() -> impl Fn() -> bool {
+    let at = current().map(|s| Rc::downgrade(&s));
+    move || at.as_ref().and_then(|a| a.upgrade()).zip(current()).is_some_and(|(a, b)| Rc::ptr_eq(&a, &b))
+}
+
 pub fn api() -> Option<Api> {
     current().map(|s| s.api.clone())
 }

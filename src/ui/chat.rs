@@ -1121,18 +1121,25 @@ impl Chat {
         };
         let target = prev.unwrap_or_else(|| ((crate::api::sf(&m.id)) - 1).to_string());
         let cid = self.channel_id.clone();
-        store::with_mut(|s| {
+        let before = store::with_mut(|s| {
             let r = s.read.entry(cid.clone()).or_insert_with(|| crate::api::types::ReadState { id: cid.clone(), ..Default::default() });
-            r.last_message_id = Some(target.clone());
+            r.last_message_id.replace(target.clone())
         });
         if let Some(s) = session::current() {
             s.set_viewing(None);
         }
         events::emit(&Event::Unread);
-        let w = self.win.clone();
+        let (w, stays) = (self.win.clone(), session::stays());
         crate::rt::spawn_local(async move {
-            let body = json!({"read_states": [{"channel_id": cid, "message_id": target, "manual": true}]});
+            let body = json!({"read_states": [{"channel_id": &cid, "message_id": &target, "manual": true}]});
             if let Err(e) = session::call(move |a| async move { a.post("/read-states/ack", &body).await }).await {
+                // Not taken: read again, as on the server (unless something was read meanwhile).
+                store::with_mut(|s| {
+                    if let Some(r) = s.read.get_mut(&cid).filter(|r| stays() && r.last_message_id.as_ref() == Some(&target)) {
+                        r.last_message_id = before;
+                    }
+                });
+                events::emit(&Event::Unread);
                 w.toast(&e.text());
             }
         });

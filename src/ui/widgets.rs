@@ -42,6 +42,10 @@ pub fn column() -> gtk::Box {
 }
 
 pub fn clear(b: &gtk::Box) {
+    // The focus of what goes would move to the first button of the page, and the page would scroll there.
+    if let Some(root) = b.root().filter(|r| r.focus().is_some_and(|w| w.is_ancestor(b))) {
+        root.set_focus(None::<&gtk::Widget>);
+    }
     while let Some(c) = b.first_child() {
         b.remove(&c);
     }

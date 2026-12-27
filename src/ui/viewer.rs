@@ -203,6 +203,9 @@ fn media(win: &Window, item: &Item) -> gtk::Widget {
                     v2.connect_destroy(move |_| {
                         let _ = std::fs::remove_file(&path);
                     });
+                } else {
+                    let _ = std::fs::remove_file(&path);
+                    w.toast(t("This couldn't be saved. Is this phone's storage full?"));
                 }
             }
             Err(e) => w.toast(&e.text()),
