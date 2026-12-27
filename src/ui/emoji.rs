@@ -119,7 +119,9 @@ fn emoji_button(e: &Emoji, on: &Rc<dyn Fn(Emoji)>, d: &adw::Dialog) -> gtk::Butt
 }
 
 fn grid() -> gtk::FlowBox {
-    gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).homogeneous(true).min_children_per_line(6).max_children_per_line(9).column_spacing(0).row_spacing(0).valign(gtk::Align::Start).build()
+    // (Large text: six don't fit beside each other.)
+    let least = if gtk::Settings::default().is_some_and(|s| s.gtk_xft_dpi() > 98304 * 5 / 4) { 4 } else { 6 };
+    gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).homogeneous(true).min_children_per_line(least).max_children_per_line(9).column_spacing(0).row_spacing(0).valign(gtk::Align::Start).build()
 }
 
 /// The emoji picker as a bottom sheet.

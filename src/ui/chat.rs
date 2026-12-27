@@ -903,6 +903,7 @@ impl Chat {
         let can_pin = private || perms & perm::PIN_MESSAGES != 0 || perms & perm::MANAGE_MESSAGES != 0;
         let can_react = private || perms & perm::ADD_REACTIONS != 0;
         let pop = gtk::Popover::builder().has_arrow(false).css_classes(["ctrl-menu"]).build();
+        crate::ui::chats::note_menu(&pop);
         let col = vbox(0);
         // Quick reactions on top.
         if can_react {

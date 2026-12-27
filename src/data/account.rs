@@ -100,6 +100,17 @@ pub fn token(a: &Account) -> Result<Option<String>, ()> {
     })
 }
 
+/// There is an account, but its token is gone from the keyring or damaged: the sign-in page says so.
+static UNREADABLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn unreadable() -> bool {
+    UNREADABLE.load(std::sync::atomic::Ordering::SeqCst) && load().is_some()
+}
+
+pub fn set_unreadable(on: bool) {
+    UNREADABLE.store(on, std::sync::atomic::Ordering::SeqCst);
+}
+
 /// The keyring hasn't answered (yet): never shown as signed out.
 static SILENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static AGAIN: tokio::sync::Notify = tokio::sync::Notify::const_new();

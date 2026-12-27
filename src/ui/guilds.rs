@@ -89,16 +89,18 @@ pub fn view(win: &Window) -> gtk::Widget {
     let root = crate::ui::home::tab(win, t("Communities"), &col, &[join.upcast()]);
     fill(win, &col);
     let pending = Rc::new(std::cell::Cell::new(false));
+    let (w, c) = (win.clone(), col.clone());
+    let draw: Rc<dyn Fn()> = Rc::new(move || fill(&w, &c));
     for k in [Kind::Guilds, Kind::Unread, Kind::Session] {
-        let (w, c, p) = (win.clone(), col.clone(), pending.clone());
+        let (draw, p) = (draw.clone(), pending.clone());
         events::on(k, &col, move |_| {
             if p.replace(true) {
                 return;
             }
-            let (w, c, p) = (w.clone(), c.clone(), p.clone());
+            let (draw, p) = (draw.clone(), p.clone());
             glib::timeout_add_local_once(std::time::Duration::from_millis(250), move || {
                 p.set(false);
-                fill(&w, &c);
+                crate::ui::chats::after_menu(&draw);
             });
         });
     }
@@ -343,6 +345,7 @@ pub fn guild_page(win: &Window, gid: &str) -> adw::NavigationPage {
     };
     fill();
     let pending = Rc::new(std::cell::Cell::new(false));
+    let fill: Rc<dyn Fn()> = fill;
     for k in [Kind::Channels, Kind::Unread, Kind::Voice] {
         let (f2, p) = (fill.clone(), pending.clone());
         events::on(k, &col, move |_| {
@@ -352,7 +355,7 @@ pub fn guild_page(win: &Window, gid: &str) -> adw::NavigationPage {
             let (f2, p) = (f2.clone(), p.clone());
             glib::timeout_add_local_once(std::time::Duration::from_millis(200), move || {
                 p.set(false);
-                f2();
+                crate::ui::chats::after_menu(&f2);
             });
         });
     }

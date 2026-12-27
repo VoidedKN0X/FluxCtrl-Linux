@@ -46,7 +46,8 @@ fn load(win: &Window, list: &gtk::Box, saved: bool) {
 
 pub fn view(win: &Window) -> gtk::Widget {
     let col = column();
-    let switch = hbox(8);
+    // (Large text: below each other, or the two make the page wider than the screen.)
+    let switch = if gtk::Settings::default().is_some_and(|s| s.gtk_xft_dpi() > 98304 * 5 / 4) { vbox(8) } else { hbox(8) };
     let mentions = gtk::ToggleButton::builder().label(t("Mentions")).active(true).css_classes(["chip-toggle"]).build();
     let saved = gtk::ToggleButton::builder().label(t("Saved")).group(&mentions).css_classes(["chip-toggle"]).build();
     switch.append(&mentions);

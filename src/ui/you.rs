@@ -259,7 +259,7 @@ fn build(win: &Window, col: &gtk::Box) {
     foot.append(&wide_button("fluxctrl-heart-symbolic", t("Support FluxCtrl"), true, move || open_uri(w.widget(), SPONSOR_URL)));
     foot.append(&gtk::Label::builder().label(t("FluxCtrl is free and open source. Sponsor development on GitHub")).justify(gtk::Justification::Center).wrap(true).css_classes(["dim-label", "caption"]).build());
     foot.append(&gtk::Label::builder().label("GOOGLE-FREE · TELEMETRY-FREE · ARM64").justify(gtk::Justification::Center).wrap(true).css_classes(["footer-badges"]).build());
-    foot.append(&gtk::Label::builder().label(f("FluxCtrl {version} · VKNXWorks", &[("version", &env!("CARGO_PKG_VERSION"))])).css_classes(["mono", "dim-label"]).build());
+    foot.append(&gtk::Label::builder().label(f("FluxCtrl {version} · VKNXWorks", &[("version", &env!("CARGO_PKG_VERSION"))])).justify(gtk::Justification::Center).wrap(true).css_classes(["mono", "dim-label"]).build());
     col.append(&foot);
 }
 

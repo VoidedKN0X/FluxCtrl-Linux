@@ -48,6 +48,7 @@ impl Window {
         toasts.set_child(Some(&nav));
         let win = adw::ApplicationWindow::builder().application(app).title("FluxCtrl").default_width(400).default_height(800).width_request(360).height_request(294).build();
         crate::ui::cover::install(&win, &toasts);
+        crate::ui::chats::watch_press(&win);
         if crate::test_mode() {
             win.set_title(Some("FluxCtrl (test)"));
         }

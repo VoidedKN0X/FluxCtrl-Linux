@@ -19,6 +19,8 @@ thread_local! {
 /// Your picture (ProfileButton): opens You; the accent badge while the app lock is on.
 pub fn profile_button(win: &Window) -> gtk::Widget {
     let b = gtk::Button::builder().css_classes(["profile-button"]).tooltip_text(t("You")).valign(gtk::Align::Center).build();
+    // (Read aloud as its first letter otherwise.)
+    b.update_property(&[gtk::accessible::Property::Label(t("You"))]);
     let set = {
         let b = b.clone();
         move || {
@@ -85,7 +87,7 @@ pub fn tab(win: &Window, title: &str, col: &gtk::Box, actions: &[gtk::Widget]) -
     }
     top.append(&profile_button(win));
     root.append(&top);
-    let head = gtk::Label::builder().label(title).xalign(0.0).css_classes(["tab-title"]).build();
+    let head = gtk::Label::builder().label(title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["tab-title"]).build();
     head.set_margin_start(20);
     head.set_margin_end(20);
     head.set_margin_top(6);

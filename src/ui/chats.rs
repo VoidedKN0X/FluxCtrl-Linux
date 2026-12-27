@@ -3,7 +3,7 @@
 //! message, unread marks and mention counts; Friends at the top with waiting requests; a new
 //! message or group from the top bar.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -192,9 +192,71 @@ fn chat_menu(win: &Window, anchor: &gtk::Button, c: &Channel) {
     menu(anchor, items);
 }
 
+thread_local! {
+    static MENU: RefCell<glib::WeakRef<gtk::Popover>> = RefCell::new(glib::WeakRef::new());
+    static AFTER_MENU: RefCell<Vec<std::rc::Weak<dyn Fn()>>> = const { RefCell::new(vec![]) };
+    static PRESSED: Cell<Option<std::time::Instant>> = const { Cell::new(None) };
+}
+
+/// Sees when a finger or a mouse button goes down on the window and up again, and takes nothing.
+pub fn watch_press(win: &impl IsA<gtk::Widget>) {
+    use gtk::gdk::EventType::*;
+    let c = gtk::EventControllerLegacy::new();
+    c.set_propagation_phase(gtk::PropagationPhase::Capture);
+    c.connect_event(|_, e| {
+        match e.event_type() {
+            ButtonPress | TouchBegin => PRESSED.set(Some(std::time::Instant::now())),
+            ButtonRelease | TouchEnd | TouchCancel => {
+                PRESSED.set(None);
+                draw_waiting();
+            }
+            _ => {}
+        }
+        glib::Propagation::Proceed
+    });
+    win.add_controller(c);
+}
+
+/// What waited for the menu or the finger, once the click itself is dealt with. That takes a moment: a switch slides over
+/// first and only then says that it was tapped, and one that is gone by then says nothing. 300 ms are enough for that.
+fn draw_waiting() {
+    glib::timeout_add_local_once(std::time::Duration::from_millis(300), || {
+        for draw in AFTER_MENU.with(|l| l.take()) {
+            if let Some(draw) = draw.upgrade() {
+                after_menu(&draw);
+            }
+        }
+    });
+}
+
+/// Runs `draw`, which makes a list's rows anew: now, or as soon as the open menu is gone and no finger is down.
+/// (The menu would go with its row, and so would the button under the finger: that tap did nothing.)
+pub fn after_menu(draw: &Rc<dyn Fn()>) {
+    // (Asked of the menu itself: nothing that could stay set when it goes with its page or under the lock.)
+    // (A finger that never went up, as far as the window saw, doesn't hold the page for longer than 15 s.)
+    let pressed = PRESSED.get().is_some_and(|t| t.elapsed().as_secs() < 15);
+    if !pressed && !MENU.with(|m| m.borrow().upgrade()).is_some_and(|p| p.is_visible() && p.is_mapped()) {
+        return draw();
+    }
+    let draw = Rc::downgrade(draw);
+    AFTER_MENU.with(|l| {
+        let mut l = l.borrow_mut();
+        if !l.iter().any(|d| d.ptr_eq(&draw)) {
+            l.push(draw);
+        }
+    });
+}
+
+/// Says that `pop` is the menu to wait for (after_menu).
+pub fn note_menu(pop: &gtk::Popover) {
+    pop.connect_map(|p| MENU.with(|m| m.borrow().set(Some(p))));
+    pop.connect_unmap(|_| draw_waiting());
+}
+
 /// A popover menu of (label, icon, danger, action).
 pub fn menu(anchor: &impl IsA<gtk::Widget>, items: Vec<(String, &'static str, bool, Box<dyn Fn()>)>) {
     let pop = gtk::Popover::builder().has_arrow(false).css_classes(["ctrl-menu"]).build();
+    note_menu(&pop);
     let col = vbox(0);
     for (text, icon_name, danger, action) in items {
         let content = hbox(12);
@@ -295,15 +357,16 @@ pub fn view(win: &Window) -> gtk::Widget {
     let pending = Rc::new(Cell::new(false));
     let refresh = {
         let (w, c, pending) = (win.clone(), col.clone(), pending.clone());
+        let draw: Rc<dyn Fn()> = Rc::new(move || fill(&w, &c));
         move || {
             // Many events in a row redraw once.
             if pending.replace(true) {
                 return;
             }
-            let (w, c, pending) = (w.clone(), c.clone(), pending.clone());
+            let (draw, pending) = (draw.clone(), pending.clone());
             glib::timeout_add_local_once(std::time::Duration::from_millis(250), move || {
                 pending.set(false);
-                fill(&w, &c);
+                after_menu(&draw);
             });
         }
     };

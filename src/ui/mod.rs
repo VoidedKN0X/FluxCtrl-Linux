@@ -16,6 +16,7 @@ pub mod chats;
 pub mod emoji;
 pub mod friends;
 pub mod guilds;
+pub mod fit;
 pub mod home;
 pub mod images;
 pub mod inbox;

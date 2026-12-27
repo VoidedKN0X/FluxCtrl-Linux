@@ -176,6 +176,7 @@ pub(crate) fn ensure_session(background: bool) {
             return;
         }
         let waiting = token.is_none() && data::account::waiting();
+        data::account::set_unreadable(token.is_none() && !waiting);
         if let Some(tok) = token {
             session::start(acc, tok, background);
         }

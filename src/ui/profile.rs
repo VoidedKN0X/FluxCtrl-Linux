@@ -109,7 +109,8 @@ pub fn show(win: &Window, user_id: &str, guild_id: Option<&str>) {
     let me = session::me();
     let mine = user_id == me;
     // Actions.
-    let actions = hbox(8);
+    // (Large text: one above the other, beside each other their words broke.)
+    let actions = if gtk::Settings::default().is_some_and(|s| s.gtk_xft_dpi() > 98304 * 5 / 4) { vbox(8) } else { hbox(8) };
     actions.set_homogeneous(true);
     if !mine {
         let (w, uid) = (win.clone(), user_id.to_string());

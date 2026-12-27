@@ -105,6 +105,8 @@ wallpaper" (the phone's accent colour, on by default), Reduce transparency, 24-h
 backup and restore (never the sign-in, push keys, PIN or messages), You page, English, Dutch, French
 and German, app-grid actions (Chats, Communities, Inbox), `--channel`, `--tab`, `--invite`.
 
+**Short vibrations** when you switch tabs, flip a switch, react to a message or type your PIN; a firmer one when you hold a chat, community, channel, thread or message, and after a wrong PIN. They follow the phone's own feedback setting (feedbackd): on silent nothing vibrates. The app has no switch of its own for them.
+
 ## Install on the phone
 
 **With apk (recommended).** Add the [Ctrl apk repository](https://github.com/VoidedKN0X/ctrl-apk) to the phone once (three commands, in its README), then:

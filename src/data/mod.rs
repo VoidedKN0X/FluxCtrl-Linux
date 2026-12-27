@@ -8,6 +8,7 @@ pub mod backup;
 pub mod keyring;
 #[cfg(test)]
 pub mod fake_keyring;
+pub mod fprint;
 pub mod guard;
 pub mod lock;
 pub mod lockstate;

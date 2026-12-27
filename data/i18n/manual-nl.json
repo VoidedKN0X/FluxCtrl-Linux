@@ -489,5 +489,7 @@
 "Your sign-in: if FluxCtrl asks for it, sign in again.": "Je aanmelding: meld je opnieuw aan als FluxCtrl erom vraagt.",
 "The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in FluxCtrl.": "De server stuurde deze wijziging door naar een ander adres ({host}), dus ze is niet uitgevoerd. Controleer het serveradres in FluxCtrl.",
 "This couldn't be saved. Is this phone's storage full?": "Dit kon niet worden opgeslagen. Is de opslag van deze telefoon vol?",
- "Touch the fingerprint sensor": "Raak de vingerafdruksensor aan"
+ "Touch the fingerprint sensor": "Raak de vingerafdruksensor aan",
+"A fingerprint was added or removed. Unlock with your PIN, then turn fingerprint unlock on again.": "Er is een vingerafdruk toegevoegd of verwijderd. Ontgrendel met je pincode en zet ontgrendelen met vingerafdruk daarna opnieuw aan.",
+"This sign-in can't be read any more. Sign in again.": "Deze aanmelding kan niet meer worden gelezen. Meld je opnieuw aan."
 }

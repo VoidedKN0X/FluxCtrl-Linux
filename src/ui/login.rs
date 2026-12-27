@@ -99,6 +99,9 @@ pub fn page(win: &Window) -> adw::NavigationPage {
     g.add(&entry);
     col.append(&g);
     let err = error_label();
+    if account::unreadable() {
+        show_error(&err, t("This sign-in can't be read any more. Sign in again."));
+    }
     col.append(&err);
     let (go, spin) = busy_button(t("Continue"));
     col.append(&go);

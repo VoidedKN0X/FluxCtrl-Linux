@@ -242,8 +242,8 @@ fn privacy_group(win: &Window, col: &gtk::Box, s: &settings::Settings) {
                     return;
                 }
                 // (Left without the PIN: this page is built again, with the row off.)
-                let (w2, at) = (w.clone(), lock::locks());
-                crate::ui::lock::before_fingerprint(&w, Rc::new(move || {
+                let w2 = w.clone();
+                crate::ui::lock::before_fingerprint(&w, Rc::new(move |at| {
                     if lock::locks() != at {
                         return;
                     }
@@ -251,7 +251,7 @@ fn privacy_group(win: &Window, col: &gtk::Box, s: &settings::Settings) {
                     let w = w2.clone();
                     w.toast(t("Touch the fingerprint sensor"));
                     rt::spawn_local(async move {
-                        let ok = lock::verify_fingerprint_since(at).await && rt::run(lock::enable_fingerprint()).await;
+                        let ok = crate::ui::lock::turn_on_fingerprint(&w, at).await;
                         if lock::locks() != at {
                             return;
                         }
@@ -267,7 +267,7 @@ fn privacy_group(win: &Window, col: &gtk::Box, s: &settings::Settings) {
             let fp2 = fp.clone();
             fp.set_sensitive(false);
             rt::spawn_local(async move {
-                let have = lock::fingerprint_available().await;
+                let have = crate::data::fprint::available().await;
                 fp2.set_sensitive(have);
                 if !have {
                     fp2.set_subtitle(t("Set up a fingerprint on this phone first"));

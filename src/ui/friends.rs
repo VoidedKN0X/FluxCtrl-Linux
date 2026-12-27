@@ -92,7 +92,9 @@ pub fn page(win: &Window) -> adw::NavigationPage {
     let (w, c) = (win.clone(), col.clone());
     events::on(Kind::Relationships, &col, move |_| fill(&w, &c));
     let (w, c) = (win.clone(), col.clone());
-    events::on(Kind::Presence, &col, move |_| fill(&w, &c));
+    // (Friends come online while a finger is on a row: it stays until then.)
+    let draw: Rc<dyn Fn()> = Rc::new(move || fill(&w, &c));
+    events::on(Kind::Presence, &col, move |_| crate::ui::chats::after_menu(&draw));
     let bar = BackBar::new(t("Friends"), None, None);
     let w = win.clone();
     bar.hb.pack_end(&small("list-add-symbolic", t("Add a friend"), move || add_friend(&w)));

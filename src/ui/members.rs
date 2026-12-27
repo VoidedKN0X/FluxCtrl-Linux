@@ -72,7 +72,7 @@ pub fn guild_page(win: &Window, guild_id: &str, channel_id: Option<&str>) -> adw
     outer.append(&list);
     col.append(&outer);
     let upto = Rc::new(Cell::new(99u32));
-    let fill = {
+    let fill: Rc<dyn Fn()> = {
         let (w, g, ch, l, s) = (win.clone(), guild_id.to_string(), channel.clone(), list.clone(), search.clone());
         Rc::new(move || {
             clear(&l);
@@ -121,7 +121,7 @@ pub fn guild_page(win: &Window, guild_id: &str, channel_id: Option<&str>) -> adw
             let (f2, p) = (f2.clone(), p.clone());
             glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
                 p.set(false);
-                f2();
+                crate::ui::chats::after_menu(&f2);
             });
         });
     }
