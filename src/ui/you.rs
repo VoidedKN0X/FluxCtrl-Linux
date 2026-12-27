@@ -132,6 +132,7 @@ fn custom_status_dialog(win: &Window) {
     }
     col.append(&chips);
     d.set_extra_child(Some(&col));
+    d.set_focus(Some(&text));
     d.add_response("cancel", t("Cancel"));
     if cur.shown().is_some() {
         d.add_response("clear", t("Clear status"));

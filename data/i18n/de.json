@@ -1,4 +1,7 @@
 {
+"Nobody found": "Niemand gefunden",
+"The address has to start with https://": "Die Adresse muss mit https:// beginnen",
+"This picture can't be shown here. It couldn't be loaded, is damaged or has too many pixels. Saving it may still work.": "Dieses Bild kann hier nicht angezeigt werden. Es konnte nicht geladen werden, ist beschädigt oder hat zu viele Pixel. Speichern klappt vielleicht trotzdem.",
 "Your sign-in can't be read now": "Deine Anmeldung kann gerade nicht gelesen werden",
 "Try again": "Erneut versuchen",
 "This phone's keyring isn't answering, and it keeps your sign-in. You're not signed out: FluxCtrl goes on by itself when the keyring answers.": "Der Schlüsselbund dieses Telefons antwortet nicht, und er bewahrt deine Anmeldung auf. Du bist nicht abgemeldet: FluxCtrl macht von selbst weiter, sobald er antwortet.",

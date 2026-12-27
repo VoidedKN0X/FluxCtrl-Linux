@@ -40,17 +40,21 @@ pub fn page(win: &Window, guild_id: Option<String>, channel_id: Option<String>) 
     let list = vbox(10);
     col.append(&list);
     let page_n = Rc::new(Cell::new(1));
+    // Counts the searches: an answer to an earlier one is dropped.
+    let turn = Rc::new(Cell::new(0u32));
     let run = {
         let (w, e, l, st, which, g, c, all, page_n) = (win.clone(), entry.clone(), list.clone(), status.clone(), which.clone(), guild_id.clone(), channel_id.clone(), scope_all.clone(), page_n.clone());
         Rc::new(move |more: bool| {
             let q = e.text().trim().to_string();
             let kind = which.borrow().clone();
-            if q.is_empty() && kind.is_empty() {
-                return;
-            }
             if !more {
                 page_n.set(1);
+                turn.set(turn.get().wrapping_add(1));
                 clear(&l);
+                st.set_label("");
+            }
+            if q.is_empty() && kind.is_empty() {
+                return;
             }
             let mut body = json!({"hits_per_page": 25, "page": page_n.get()});
             if !q.is_empty() {
@@ -72,10 +76,12 @@ pub fn page(win: &Window, guild_id: Option<String>, channel_id: Option<String>) 
                 _ => body["scope"] = json!("all"),
             }
             st.set_label(t("Searching…"));
-            let (w, l, st, page_n, run_more) = (w.clone(), l.clone(), st.clone(), page_n.clone(), ());
-            let _ = run_more;
+            let (w, l, st, page_n, turn, asked) = (w.clone(), l.clone(), st.clone(), page_n.clone(), turn.clone(), turn.get());
             crate::rt::spawn_local(async move {
                 let r = session::call(move |a| async move { a.post("/search/messages", &body).await }).await;
+                if turn.get() != asked {
+                    return;
+                }
                 match r {
                     Ok(v) if v["indexing"].as_bool() == Some(true) => st.set_label(t("The server is still preparing search here. Try again in a few minutes.")),
                     Ok(v) => {
@@ -92,6 +98,8 @@ pub fn page(win: &Window, guild_id: Option<String>, channel_id: Option<String>) 
                         }
                     }
                     Err(e) if e.code() == "FEATURE_TEMPORARILY_DISABLED" => st.set_label(t("This server has no message search.")),
+                    // (The next page: scrolling asks again.)
+                    Err(e) if more => st.set_label(&format!("{} · {}", e.text(), t("scroll for more"))),
                     Err(e) => st.set_label(&e.text()),
                 }
             });

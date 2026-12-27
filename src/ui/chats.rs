@@ -346,6 +346,19 @@ fn preload() {
     });
 }
 
+/// Draws the list again once nobody has typed for the time "typing…" stays.
+fn typing_ends(draw: Rc<impl Fn() + 'static>, ends: Rc<Cell<Option<std::time::Instant>>>) {
+    let left = ends.get().map(|e| e.saturating_duration_since(std::time::Instant::now())).unwrap_or_default();
+    glib::timeout_add_local_once(left, move || {
+        draw();
+        if ends.get().is_some_and(|e| e > std::time::Instant::now()) {
+            typing_ends(draw, ends);
+        } else {
+            ends.set(None);
+        }
+    });
+}
+
 pub fn view(win: &Window) -> gtk::Widget {
     let col = column();
     col.set_spacing(4);
@@ -375,6 +388,27 @@ pub fn view(win: &Window) -> gtk::Widget {
         let r = r.clone();
         events::on(k, &col, move |_| r());
     }
+    // A friend came online or left: the number at the top (at most once a second).
+    let (r2, waiting) = (r.clone(), Rc::new(Cell::new(false)));
+    events::on(Kind::Presence, &col, move |e| {
+        if let events::Event::Presence(id) = e {
+            if store::with(|s| s.relationships.get(id).is_some_and(|r| r.kind == 1)) && !waiting.replace(true) {
+                let (r2, waiting) = (r2.clone(), waiting.clone());
+                glib::timeout_add_local_once(std::time::Duration::from_secs(1), move || {
+                    waiting.set(false);
+                    r2();
+                });
+            }
+        }
+    });
+    // "typing…" ends by itself: one timer, moved on by whoever types later.
+    let (r2, ends) = (r.clone(), Rc::new(Cell::new(None::<std::time::Instant>)));
+    events::on(Kind::Typing, &col, move |_| {
+        let running = ends.replace(Some(std::time::Instant::now() + std::time::Duration::from_millis(10_500))).is_some();
+        if !running {
+            typing_ends(r2.clone(), ends.clone());
+        }
+    });
     let r2 = r.clone();
     events::on(Kind::Session, &col, move |_| {
         PRELOADED.with(|p| p.set(false));

@@ -1,4 +1,7 @@
 {
+"Nobody found": "Aucun membre trouvé",
+"The address has to start with https://": "L'adresse doit commencer par https://",
+"This picture can't be shown here. It couldn't be loaded, is damaged or has too many pixels. Saving it may still work.": "Impossible d'afficher cette image ici. Elle n'a pas pu être chargée, est endommagée ou a trop de pixels. L'enregistrer peut quand même fonctionner.",
 "Your edit is kept: choose Edit on that message again.": "Votre modification est conservée : choisissez à nouveau Modifier sur ce message.",
 "(edited)": "(modifié)",
 "24-hour clock": "Format 24 heures",

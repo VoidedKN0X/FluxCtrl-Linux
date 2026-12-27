@@ -314,7 +314,11 @@ pub fn sheet(parent: &impl IsA<gtk::Widget>, title: &str, child: &impl IsA<gtk::
     tv.add_top_bar(&adw::HeaderBar::new());
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).min_content_height(200).max_content_height(640).child(child).build();
     tv.set_content(Some(&sc));
-    d.set_child(Some(&tv));
+    // (Its own messages: the window's are behind it.)
+    let toasts = adw::ToastOverlay::new();
+    toasts.set_child(Some(&tv));
+    d.set_child(Some(&toasts));
+    d.connect_closed(|d| d.add_css_class("gone"));
     d.present(Some(parent));
     d
 }

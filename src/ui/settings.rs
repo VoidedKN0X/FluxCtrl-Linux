@@ -199,13 +199,16 @@ fn notifications_group(win: &Window, col: &gtk::Box, s: &settings::Settings) {
     if s.push {
         let server = adw::EntryRow::builder().title(t("ntfy server")).text(&s.ntfy_server).show_apply_button(true).build();
         server.add_prefix(&row_tile("network-server-symbolic"));
-        server.connect_apply(|e| {
+        let w = win.clone();
+        server.connect_apply(move |e| {
             let v = e.text().trim().trim_end_matches('/').to_string();
             if v.starts_with("https://") {
                 settings::update(|s| s.ntfy_server = v.clone());
                 if let Some(sess) = crate::session::current() {
                     crate::notify::push_start(&sess);
                 }
+            } else {
+                w.toast(t("The address has to start with https://"));
             }
         });
         g.add(&server);

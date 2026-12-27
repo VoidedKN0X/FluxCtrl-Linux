@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use adw::prelude::*;
 use gtk::{gdk, glib};
 
+use crate::picsize;
 use crate::store;
 
 thread_local! {
@@ -90,10 +91,19 @@ pub fn load(url: &str, f: impl FnOnce(Option<gdk::Texture>) + 'static) {
             },
         };
         let tex = match bytes {
-            Some(b) => crate::rt::thread(move || gdk::Texture::from_bytes(&glib::Bytes::from_owned(b)).ok()).await,
+            // (Not one with too many pixels, or a drawing: a small file can take all the phone's memory.)
+            Some(b) if picsize::sent_opens(&b) => {
+                let decode = move || {
+                    let _turn = picsize::turn_for(&b);
+                    gdk::Texture::from_bytes(&glib::Bytes::from_owned(b)).ok()
+                };
+                crate::rt::thread(decode).await
+            }
+            Some(_) => None,
             None => None,
         };
-        if let Some(t) = &tex {
+        // (Large ones aren't kept in memory: they are made again from the file.)
+        if let Some(t) = tex.as_ref().filter(|t| t.width() as i64 * t.height() as i64 <= 4_000_000) {
             MEM.with(|m| {
                 let mut m = m.borrow_mut();
                 if m.len() > 400 {
@@ -216,8 +226,8 @@ pub fn message_picture(url: String, w: u32, h: u32, max_w: i32, cover: Option<&s
             }
             let weak = weak.clone();
             load(&url, move |t| {
-                if let (Some(p), Some(t)) = (weak.upgrade(), t) {
-                    p.set_paintable(Some(&t));
+                if let Some(p) = weak.upgrade() {
+                    fill(&p, t);
                 }
             });
         });
@@ -232,11 +242,21 @@ pub fn picture(url: String, w: u32, h: u32, max_w: i32) -> gtk::Picture {
     let p = gtk::Picture::builder().width_request(pw).height_request(ph).can_shrink(true).content_fit(gtk::ContentFit::Cover).css_classes(["media"]).build();
     let weak = p.downgrade();
     load(&url, move |t| {
-        if let (Some(p), Some(t)) = (weak.upgrade(), t) {
-            p.set_paintable(Some(&t));
+        if let Some(p) = weak.upgrade() {
+            fill(&p, t);
         }
     });
     p
+}
+
+/// The picture, or a sign that it couldn't be loaded or opened.
+fn fill(p: &gtk::Picture, t: Option<gdk::Texture>) {
+    p.set_paintable(t.as_ref());
+    if t.is_some() {
+        p.remove_css_class("no-picture");
+    } else {
+        p.add_css_class("no-picture");
+    }
 }
 
 /// The size to show w×h at, at most [max_w] wide and [max_h] tall.

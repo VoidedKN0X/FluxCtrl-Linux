@@ -81,6 +81,9 @@ pub fn guild_page(win: &Window, guild_id: &str, channel_id: Option<&str>) -> adw
                 // Search: the members FluxCtrl knows (the Gateway is asked for more as you type).
                 let mut found: Vec<(String, String)> = store::with(|st| st.guilds.get(&g).map(|gd| gd.members.keys().map(|u| (u.clone(), st.name(u, Some(&g)))).filter(|(u, n)| n.to_lowercase().contains(&q) || st.user(u).is_some_and(|x| x.username.to_lowercase().contains(&q))).collect()).unwrap_or_default());
                 found.sort_by_key(|(_, n)| n.to_lowercase());
+                if found.is_empty() {
+                    l.append(&label(t("Nobody found"), &["dim-label"]));
+                }
                 for (u, _) in found.into_iter().take(100) {
                     l.append(&member_row(&w, &u, Some(&g)));
                 }

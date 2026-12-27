@@ -1,4 +1,7 @@
 {
+"Nobody found": "Niemand gefunden",
+"The address has to start with https://": "Die Adresse muss mit https:// beginnen",
+"This picture can't be shown here. It couldn't be loaded, is damaged or has too many pixels. Saving it may still work.": "Dieses Bild kann hier nicht angezeigt werden. Es konnte nicht geladen werden, ist beschädigt oder hat zu viele Pixel. Speichern klappt vielleicht trotzdem.",
 "Your edit is kept: choose Edit on that message again.": "Deine Bearbeitung bleibt erhalten: Wähle bei dieser Nachricht erneut Bearbeiten.",
 "(edited)": "(bearbeitet)",
 "24-hour clock": "24-Stunden-Format",

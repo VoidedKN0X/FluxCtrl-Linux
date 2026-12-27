@@ -34,6 +34,8 @@ pub struct Chat {
     pending: RefCell<Vec<(String, Message)>>,
     rows: RefCell<HashMap<String, gtk::Widget>>,
     loading: Cell<bool>,
+    /// Counts the times other messages were put on the page: an answer asked for before that is dropped.
+    turn: Cell<u32>,
     at_start: Cell<bool>,
     /// Newer messages exist beyond what's shown (after jumping to an old one).
     gap_after: Cell<bool>,
@@ -70,6 +72,11 @@ struct Composer {
     files_box: gtk::Box,
     suggest: gtk::Box,
     last_typing: Cell<i64>,
+}
+
+/// What we called a message of our own when it was sent.
+fn nonce_of(m: &Message) -> Option<String> {
+    m.nonce.as_ref().and_then(|n| n.as_str().map(str::to_string).or(n.as_i64().map(|i| i.to_string())))
 }
 
 fn text_of(b: &gtk::TextBuffer) -> String {
@@ -267,6 +274,7 @@ fn page(win: &Window, ch: Channel, reply: bool) -> adw::NavigationPage {
         pending: RefCell::new(vec![]),
         rows: RefCell::new(HashMap::new()),
         loading: Cell::new(false),
+        turn: Cell::new(0),
         at_start: Cell::new(false),
         gap_after: Cell::new(false),
         first_unread: RefCell::new(None),
@@ -388,6 +396,15 @@ fn page(win: &Window, ch: Channel, reply: bool) -> adw::NavigationPage {
             }
         }
     });
+    // The same connection went on: only what couldn't be loaded.
+    let c2 = Rc::downgrade(&chat);
+    events::on(Kind::Connection, &chat.list, move |_| {
+        if let Some(c) = c2.upgrade() {
+            if c.msgs.borrow().is_empty() && !c.at_start.get() && store::with(|s| s.conn == Some(crate::api::gateway::State::Connected)) {
+                c.catch_up();
+            }
+        }
+    });
     // Typing dots expire.
     let c2 = Rc::downgrade(&chat);
     glib::timeout_add_seconds_local(3, move || match c2.upgrade() {
@@ -498,8 +515,27 @@ impl Chat {
 
     // ---------------------------------------------------------------- loading
 
+    /// Adds messages that aren't there yet, in order.
+    fn merge(&self, more: Vec<Message>) {
+        let mut msgs = self.msgs.borrow_mut();
+        for m in more {
+            if !msgs.iter().any(|x| x.id == m.id) {
+                msgs.push(m);
+            }
+        }
+        msgs.sort_by(|a, b| (a.id.len(), &a.id).cmp(&(b.id.len(), &b.id)));
+        // Our own among them: the local copy goes.
+        self.pending.borrow_mut().retain(|(k, _)| !msgs.iter().any(|m| nonce_of(m).as_ref() == Some(k)));
+    }
+
+    fn next_turn(&self) -> u32 {
+        self.turn.set(self.turn.get().wrapping_add(1));
+        self.turn.get()
+    }
+
     fn load_initial(self: Rc<Self>) {
         self.loading.set(true);
+        let turn = self.next_turn();
         let spinner = gtk::Spinner::builder().spinning(true).halign(gtk::Align::Center).margin_top(32).width_request(28).height_request(28).build();
         self.list.append(&spinner);
         let id = self.channel_id.clone();
@@ -507,6 +543,9 @@ impl Chat {
         crate::rt::spawn_local(async move {
             let path = format!("/channels/{id}/messages?limit={PAGE}");
             let r = session::call(move |a| async move { a.get::<Vec<Message>>(&path).await }).await;
+            if me.turn.get() != turn {
+                return;
+            }
             me.loading.set(false);
             match r {
                 Ok(mut v) => {
@@ -514,13 +553,20 @@ impl Chat {
                     if v.len() < PAGE {
                         me.at_start.set(true);
                     }
-                    *me.msgs.borrow_mut() = v;
+                    // (With what came in while this was loading.)
+                    me.merge(v);
                     me.clone().render_all();
                     me.clone().scroll_to_bottom();
                 }
                 Err(e) => {
                     clear(&me.list);
-                    me.list.append(&message_view("dialog-error-symbolic", t("Couldn't load the messages"), Some(&e.text()), None));
+                    let me2 = Rc::downgrade(&me);
+                    let again = Box::new(move || {
+                        if let Some(c) = me2.upgrade() {
+                            c.catch_up();
+                        }
+                    });
+                    me.list.append(&message_view("dialog-error-symbolic", t("Couldn't load the messages"), Some(&e.text()), Some((t("Try again"), again))));
                 }
             }
         });
@@ -528,24 +574,45 @@ impl Chat {
 
     fn catch_up(self: &Rc<Self>) {
         let after = self.msgs.borrow().last().map(|m| m.id.clone());
-        let Some(after) = after else { return };
+        let Some(mut after) = after else {
+            // Nothing here yet, or it couldn't be loaded: again.
+            if !self.loading.get() {
+                clear(&self.list);
+                self.clone().load_initial();
+            }
+            return;
+        };
         if self.gap_after.get() {
             return;
         }
-        let (id, me) = (self.channel_id.clone(), self.clone());
+        let (id, me, turn) = (self.channel_id.clone(), self.clone(), self.turn.get());
         crate::rt::spawn_local(async move {
-            let path = format!("/channels/{id}/messages?limit=100&after={after}");
-            if let Ok(mut v) = session::call(move |a| async move { a.get::<Vec<Message>>(&path).await }).await {
+            for _ in 0..10 {
+                let path = format!("/channels/{id}/messages?limit=100&after={after}");
+                let Ok(mut v) = session::call(move |a| async move { a.get::<Vec<Message>>(&path).await }).await else { return };
+                if me.turn.get() != turn {
+                    return;
+                }
                 v.reverse();
-                if !v.is_empty() {
-                    let at_bottom = me.is_at_bottom();
-                    me.msgs.borrow_mut().extend(v);
+                let Some(last) = v.last() else { return };
+                after = last.id.clone();
+                let more = v.len() == 100;
+                let at_bottom = me.is_at_bottom();
+                let before = me.msgs.borrow().len();
+                me.merge(v);
+                if me.msgs.borrow().len() != before {
                     me.clone().render_all();
                     if at_bottom {
                         me.clone().scroll_to_bottom();
                     }
                 }
+                if !more {
+                    return;
+                }
             }
+            // Very many: the latest, as on opening the chat.
+            me.gap_after.set(true);
+            me.to_latest();
         });
     }
 
@@ -553,10 +620,13 @@ impl Chat {
         let before = self.msgs.borrow().first().map(|m| m.id.clone());
         let Some(before) = before else { return };
         self.loading.set(true);
-        let (id, me) = (self.channel_id.clone(), self.clone());
+        let (id, me, turn) = (self.channel_id.clone(), self.clone(), self.turn.get());
         crate::rt::spawn_local(async move {
             let path = format!("/channels/{id}/messages?limit={PAGE}&before={before}");
             let r = session::call(move |a| async move { a.get::<Vec<Message>>(&path).await }).await;
+            if me.turn.get() != turn {
+                return;
+            }
             if let Ok(mut v) = r {
                 if v.len() < PAGE {
                     me.at_start.set(true);
@@ -590,12 +660,18 @@ impl Chat {
             self.flash(&w);
             return;
         }
-        let (id, me, mid) = (self.channel_id.clone(), self.clone(), message_id.to_string());
+        let (id, me, mid, asked) = (self.channel_id.clone(), self.clone(), message_id.to_string(), self.turn.get());
         crate::rt::spawn_local(async move {
             let path = format!("/channels/{id}/messages?limit={PAGE}&around={mid}");
-            match session::call(move |a| async move { a.get::<Vec<Message>>(&path).await }).await {
+            let r = session::call(move |a| async move { a.get::<Vec<Message>>(&path).await }).await;
+            if me.turn.get() != asked {
+                return;
+            }
+            match r {
                 Ok(mut v) => {
                     v.reverse();
+                    me.next_turn();
+                    me.loading.set(false);
                     me.at_start.set(false);
                     me.gap_after.set(true);
                     me.stick.set(false);
@@ -717,16 +793,9 @@ impl Chat {
     fn on_event(self: &Rc<Self>, t: &str, d: &Value) {
         match t {
             "MESSAGE_CREATE" => {
-                if self.gap_after.get() {
-                    return;
-                }
                 let Ok(m) = serde_json::from_value::<Message>(d.clone()) else { return };
-                if self.msgs.borrow().iter().any(|x| x.id == m.id) {
-                    return;
-                }
                 // Our own message coming back: the local copy goes.
-                let nonce = m.nonce.as_ref().and_then(|n| n.as_str().map(str::to_string).or(n.as_i64().map(|i| i.to_string())));
-                let had_pending = match nonce {
+                let had_pending = match nonce_of(&m) {
                     Some(n) => {
                         let mut p = self.pending.borrow_mut();
                         let before = p.len();
@@ -735,6 +804,13 @@ impl Chat {
                     }
                     None => false,
                 };
+                // (Looking at old messages, or there already.)
+                if self.gap_after.get() || self.msgs.borrow().iter().any(|x| x.id == m.id) {
+                    if had_pending {
+                        self.clone().render_all();
+                    }
+                    return;
+                }
                 let at_bottom = self.is_at_bottom();
                 let prev = self.msgs.borrow().last().cloned();
                 self.msgs.borrow_mut().push(m.clone());
@@ -1371,7 +1447,7 @@ impl Chat {
         for (i, Attach { name, mime, bytes, spoiler }) in files.iter().enumerate() {
             let chip = hbox(4);
             chip.add_css_class("file-chip");
-            if mime.starts_with("image/") {
+            if mime.starts_with("image/") && crate::picsize::opens(bytes, crate::picsize::OWN) {
                 if let Ok(t) = gtk::gdk::Texture::from_bytes(&glib::Bytes::from(bytes)) {
                     let p = gtk::Picture::for_paintable(&t);
                     p.set_size_request(36, 36);
@@ -1522,6 +1598,10 @@ impl Chat {
             attachments: files.iter().enumerate().map(|(i, a)| crate::api::types::Attachment { id: i.to_string(), filename: a.name.clone(), content_type: Some(a.mime.clone()), size: a.bytes.len() as u64, url: Some(String::new()), expired: true, ..Default::default() }).collect(),
             ..Default::default()
         };
+        // Looking at old messages: back to the latest, where this one goes.
+        if self.gap_after.get() {
+            self.clone().to_latest();
+        }
         self.pending.borrow_mut().push((nonce.clone(), local));
         self.clone().render_all();
         self.clone().scroll_to_bottom();

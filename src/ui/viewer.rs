@@ -85,12 +85,13 @@ pub fn open_items(win: &Window, items: Vec<Item>, start: usize) {
     show(start);
     car.connect_page_changed(move |_, i| show(i as usize));
     if start > 0 {
-        // Once it has a size.
-        let c2 = car.downgrade();
-        glib::idle_add_local_once(move || {
-            if let Some(c) = c2.upgrade() {
-                c.scroll_to(&c.nth_page(start as u32), false);
+        // Once it has a size (an idle can come before that, and the first page would stay).
+        car.add_tick_callback(move |c, _| {
+            if c.width() == 0 {
+                return glib::ControlFlow::Continue;
             }
+            c.scroll_to(&c.nth_page(start as u32), false);
+            glib::ControlFlow::Break
         });
     }
     let tv = adw::ToolbarView::new();
@@ -100,10 +101,16 @@ pub fn open_items(win: &Window, items: Vec<Item>, start: usize) {
     win.push(&page);
 }
 
+/// Said in place of a picture that doesn't open (taps go through it).
+fn cant_show() -> gtk::Label {
+    let text = t("This picture can't be shown here. It couldn't be loaded, is damaged or has too many pixels. Saving it may still work.");
+    gtk::Label::builder().label(text).wrap(true).justify(gtk::Justification::Center).halign(gtk::Align::Center).valign(gtk::Align::Center).margin_start(32).margin_end(32).can_target(false).css_classes(["cant-show"]).build()
+}
+
 fn picture(url: &str, car: glib::WeakRef<adw::Carousel>) -> gtk::Widget {
     let pic = gtk::Picture::builder().can_shrink(true).content_fit(gtk::ContentFit::Contain).build();
     let spinner = gtk::Spinner::builder().spinning(true).halign(gtk::Align::Center).valign(gtk::Align::Center).width_request(32).height_request(32).build();
-    let o = gtk::Overlay::new();
+    let o = gtk::Overlay::builder().hexpand(true).vexpand(true).build();
     let sc = gtk::ScrolledWindow::builder().child(&pic).hexpand(true).vexpand(true).build();
     o.set_child(Some(&sc));
     o.add_overlay(&spinner);
@@ -112,28 +119,39 @@ fn picture(url: &str, car: glib::WeakRef<adw::Carousel>) -> gtk::Widget {
     let (p2, s2) = (pic.clone(), spinner.clone());
     crate::ui::images::load(&full, move |t| {
         s2.set_visible(false);
-        if let Some(t) = t {
-            p2.set_paintable(Some(&t));
+        match t {
+            Some(t) => p2.set_paintable(Some(&t)),
+            None => {
+                if let Some(o) = s2.parent().and_downcast::<gtk::Overlay>() {
+                    o.add_overlay(&cant_show());
+                }
+            }
         }
     });
     // Zoom: pinch, or double tap between fit and 2×.
     let zoom = Rc::new(Cell::new(1.0f64));
     let apply = {
-        let (pic, sc, zoom) = (pic.clone(), sc.clone(), zoom.clone());
-        Rc::new(move |z: f64| {
+        // (Weak: the gestures on these hold this, and the picture would stay in memory.)
+        let (pic, sc, zoom) = (pic.downgrade(), sc.downgrade(), zoom.clone());
+        Rc::new(move |z: f64, x: f64, y: f64| {
+            let (Some(pic), Some(sc)) = (pic.upgrade(), sc.upgrade()) else { return };
             let z = z.clamp(1.0, 5.0);
-            zoom.set(z);
+            let old = zoom.replace(z);
             // Zoomed in, a finger moves the picture instead of going to the next one.
             if let Some(c) = car.upgrade() {
                 c.set_interactive(z <= 1.01);
             }
             if z <= 1.01 {
                 pic.set_size_request(-1, -1);
-                pic.set_can_shrink(true);
             } else {
                 let (w, h) = (sc.width().max(1), sc.height().max(1));
-                pic.set_can_shrink(false);
                 pic.set_size_request((w as f64 * z) as i32, (h as f64 * z) as i32);
+                // The spot at (x, y) stays there.
+                for (adj, at, side) in [(sc.hadjustment(), x, sc.width() as f64), (sc.vadjustment(), y, sc.height() as f64)] {
+                    let value = (adj.value() + at) * z / old - at;
+                    adj.set_upper((side * z).max(side));
+                    adj.set_value(value);
+                }
             }
         })
     };
@@ -142,13 +160,16 @@ fn picture(url: &str, car: glib::WeakRef<adw::Carousel>) -> gtk::Widget {
     let (st, z2) = (start.clone(), zoom.clone());
     pinch.connect_begin(move |_, _| st.set(z2.get()));
     let (st, a2) = (start.clone(), apply.clone());
-    pinch.connect_scale_changed(move |_, s| a2(st.get() * s));
+    pinch.connect_scale_changed(move |g, s| {
+        let (x, y) = g.bounding_box_center().unwrap_or_default();
+        a2(st.get() * s, x, y);
+    });
     sc.add_controller(pinch);
     let dbl = gtk::GestureClick::new();
     let (z3, a3) = (zoom.clone(), apply.clone());
-    dbl.connect_pressed(move |_, n, _, _| {
+    dbl.connect_pressed(move |_, n, x, y| {
         if n == 2 {
-            a3(if z3.get() > 1.01 { 1.0 } else { 2.0 });
+            a3(if z3.get() > 1.01 { 1.0 } else { 2.0 }, x, y);
         }
     });
     sc.add_controller(dbl);
@@ -160,7 +181,7 @@ fn media(win: &Window, item: &Item) -> gtk::Widget {
     let video = gtk::Video::builder().autoplay(true).loop_(item.gif).hexpand(true).vexpand(true).build();
     crate::ui::quiet::video(&video);
     let spinner = gtk::Spinner::builder().spinning(true).halign(gtk::Align::Center).valign(gtk::Align::Center).width_request(32).height_request(32).build();
-    let o = gtk::Overlay::new();
+    let o = gtk::Overlay::builder().hexpand(true).vexpand(true).build();
     o.set_child(Some(&video));
     o.add_overlay(&spinner);
     let (u, v2, s2, w) = (item.url.clone(), video.clone(), spinner.clone(), win.clone());

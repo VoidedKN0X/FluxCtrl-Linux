@@ -15,7 +15,10 @@ use crate::store;
 use crate::ui::widgets::*;
 use crate::ui::window::Window;
 
-fn load(win: &Window, list: &gtk::Box, saved: bool) {
+fn load(win: &Window, list: &gtk::Box, saved: bool, turn: &Rc<Cell<u32>>) {
+    // (An answer to an earlier choice or refresh is dropped.)
+    turn.set(turn.get().wrapping_add(1));
+    let (turn, asked) = (turn.clone(), turn.get());
     clear(list);
     if session::current().is_none() || !store::with(|s| s.ready) {
         return;
@@ -25,6 +28,9 @@ fn load(win: &Window, list: &gtk::Box, saved: bool) {
     crate::rt::spawn_local(async move {
         let path = if saved { "/users/@me/saved-messages?limit=50" } else { "/users/@me/mentions?limit=50" }.to_string();
         let r = session::get(path).await;
+        if turn.get() != asked {
+            return;
+        }
         clear(&l);
         let items: Vec<Message> = match r {
             Ok(Value::Array(a)) => a.into_iter().filter_map(|v| serde_json::from_value::<Message>(if saved { v["message"].clone() } else { v }).ok()).filter(|m| !m.id.is_empty()).collect(),
@@ -60,7 +66,8 @@ pub fn view(win: &Window) -> gtk::Widget {
     let is_saved = Rc::new(Cell::new(false));
     let reload = {
         let (w, l, s) = (win.clone(), list.clone(), is_saved.clone());
-        Rc::new(move || load(&w, &l, s.get()))
+        let turn = Rc::default();
+        Rc::new(move || load(&w, &l, s.get(), &turn))
     };
     let (r, s) = (reload.clone(), is_saved.clone());
     saved.connect_toggled(move |b| {

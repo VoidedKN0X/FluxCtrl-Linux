@@ -32,6 +32,8 @@ struct Inner {
     win: adw::ApplicationWindow,
     nav: adw::NavigationView,
     toasts: adw::ToastOverlay,
+    /// The last message shown.
+    said: RefCell<Option<(String, adw::Toast)>>,
     pending: RefCell<Vec<Pending>>,
     /// The channel on screen when the lock came.
     viewing: RefCell<Option<String>>,
@@ -80,7 +82,7 @@ impl Window {
             }
         });
         crate::ui::release::watch(&win, &nav);
-        let this = Self(Rc::new(Inner { win, nav, toasts, pending: RefCell::new(vec![]), viewing: RefCell::default() }));
+        let this = Self(Rc::new(Inner { win, nav, toasts, said: RefCell::default(), pending: RefCell::new(vec![]), viewing: RefCell::default() }));
         CURRENT.with(|c| c.replace(Some(this.clone())));
         this.snapshots();
         this
@@ -134,15 +136,19 @@ impl Window {
     pub fn pop(&self) {
         self.0.nav.pop();
     }
-    /// Messages sit above the floating tab bar while the tabs show, not on it.
+    /// Messages sit above the floating tab bar while the tabs show, and in a chat above the field where you write, not on it.
     fn lift_toasts(&self) {
-        if self.0.nav.visible_page().and_then(|p| p.tag()).is_some_and(|t| t == "home") {
+        if self.0.nav.visible_page().and_then(|p| p.tag()).is_some_and(|t| t == "home" || t.starts_with("chat:")) {
             self.0.toasts.add_css_class("above-bar");
         } else {
             self.0.toasts.remove_css_class("above-bar");
         }
     }
     pub fn toast(&self, t: &str) {
+        self.say(t, false);
+    }
+    /// `page`: on the page, whatever is open over it.
+    fn say(&self, t: &str, page: bool) {
         // A long text wraps (a toast wider than the phone would stick out of the window).
         let toast = adw::Toast::new("");
         // Fewer characters a line when the text is large, or the message is measured wider than the screen,
@@ -152,7 +158,25 @@ impl Window {
         toast.set_custom_title(Some(&label));
         toast.set_timeout(4);
         self.lift_toasts();
-        self.0.toasts.add_toast(toast);
+        // The same message again: once, or they wait for each other for as long as there are.
+        if let Some((_, old)) = self.0.said.replace(Some((t.to_string(), toast.clone()))).filter(|(s, _)| s == t) {
+            old.dismiss();
+        }
+        // While a sheet is open: on the sheet, which lies over the page.
+        let sheet = self.0.win.visible_dialog().filter(|_| !page).filter(|d| !d.has_css_class("gone"));
+        match sheet.and_then(|d| Some((d.child().and_downcast::<adw::ToastOverlay>()?, d))) {
+            Some((over, d)) => {
+                over.add_toast(toast);
+                // The sheet closes at the same moment ("Saved"): the message goes on, on the page.
+                let (w, text, at) = (self.clone(), t.to_string(), std::time::Instant::now());
+                d.connect_closed(move |_| {
+                    if at.elapsed().as_millis() < 2000 {
+                        w.say(&text, true);
+                    }
+                });
+            }
+            None => self.0.toasts.add_toast(toast),
+        }
     }
 
     pub fn start(&self) {
