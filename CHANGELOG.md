@@ -4,6 +4,10 @@ What changed in each release of FluxCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.FluxCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.19 (2026-12-28)
+
+With the phone on its side and the keyboard open, the message field stays on the screen: suggestions, the top bar and in the end the messages make room, and come back afterwards. The newest message stays in view when the keyboard opens, unless you were reading higher up. In large text, long button texts take two lines instead of being cut off. When the keyring doesn't say whether a new PIN was saved, the app now tells you so and asks for it again. The keys for notifications are read from the keyring with more care. A rare case in which the app wouldn't have opened is gone; it was found by reading the code and never seen in FluxCtrl. Tested on a PC with the phone's system, with a stand-in server: writing at every window height, upright and sideways, in normal and large text. On a Fairphone 6: writing and sending in a chat, and the update from 1.0.18 with an app PIN, a change of the PIN and a restart. Writing sideways with the phone's own keyboard was not tried, a real Fluxer server neither; the message about an unclear PIN was not seen, as that case can't be made happen on purpose.
+
 ## v1.0.18 (2026-12-28)
 
 A page no longer jumps up when it is drawn again while you are further down. "Mark unread" now shows in the list right away, and is taken back with a message when the server refuses it. A status the server refuses is put back on the page and for others. A video that can't be saved for playing says so.
