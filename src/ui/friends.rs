@@ -106,6 +106,7 @@ pub fn page(win: &Window) -> adw::NavigationPage {
 
 pub fn add_friend(win: &Window) {
     let d = adw::AlertDialog::new(Some(t("Add a friend")), Some(t("Type their username (with #0000 when this server uses tags).")));
+    d.connect_map(|d| crate::ui::widgets::whole_buttons(d.upcast_ref()));
     let e = gtk::Entry::builder().placeholder_text(t("username")).build();
     d.set_extra_child(Some(&e));
     d.add_responses(&[("cancel", t("Cancel")), ("ok", t("Send request"))]);

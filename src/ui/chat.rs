@@ -339,7 +339,7 @@ fn page(win: &Window, ch: Channel, reply: bool) -> adw::NavigationPage {
         let comp = chat.clone().build_composer();
         body.append(&comp);
     } else {
-        let note = gtk::Label::builder().label(if archived { t("This thread is archived.") } else { t("You can't send messages here.") }).css_classes(["dim-label", "composer-note"]).build();
+        let note = gtk::Label::builder().label(if archived { t("This thread is archived.") } else { t("You can't send messages here.") }).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).css_classes(["dim-label", "composer-note"]).build();
         body.append(&note);
     }
     // Older messages when scrolled to the top; read marks at the bottom.

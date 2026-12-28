@@ -78,7 +78,7 @@ fn reply_quote(host: &Rc<dyn Host>, m: &Message) -> Option<gtk::Widget> {
             b.append(&gtk::Label::builder().label(text.replace('\n', " ")).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).hexpand(true).css_classes(["reply-text"]).build());
         }
         None => {
-            b.append(&gtk::Label::builder().label(t("The original message was deleted")).xalign(0.0).css_classes(["reply-text"]).build());
+            b.append(&gtk::Label::builder().label(t("The original message was deleted")).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["reply-text"]).build());
         }
     }
     let btn = gtk::Button::builder().child(&b).css_classes(["flat", "reply-button"]).build();
