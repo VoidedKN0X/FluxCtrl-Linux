@@ -30,6 +30,11 @@ pub fn get(kind: &str, account: &str) -> Result<Option<String>, ()> {
     Ok(ask(kind, Some(account), Secret::Get)?.and_then(|b| String::from_utf8(b).ok()))
 }
 
+/// Like [get], for keys that are made once: with two, the first one, as it is the one in use.
+pub fn get_key(kind: &str, account: &str) -> Result<Option<String>, ()> {
+    Ok(ask(kind, Some(account), Secret::GetKey)?.and_then(|b| String::from_utf8(b).ok()))
+}
+
 pub fn put(kind: &str, account: &str, label: &str, secret: &str) -> bool {
     ask(kind, Some(account), Secret::Put { label: label.into(), value: secret.as_bytes().to_vec() }).is_ok()
 }
@@ -37,7 +42,7 @@ pub fn put(kind: &str, account: &str, label: &str, secret: &str) -> bool {
 /// Like [put], but never in the place of one that is there. What the keyring has after it.
 pub fn put_new(kind: &str, account: &str, label: &str, secret: &str) -> Option<String> {
     ask(kind, Some(account), Secret::PutNew { label: label.into(), value: secret.as_bytes().to_vec() }).ok()?;
-    get(kind, account).ok()?
+    get_key(kind, account).ok()?
 }
 
 /// Deletes every item of this [kind], whoever's it is. True when the keyring answered and has none left.

@@ -311,7 +311,7 @@ fn page(win: &Window, ch: Channel, reply: bool) -> adw::NavigationPage {
     jump.connect_clicked(move |_| c2.clone().to_latest());
     // The list grew: stay at the bottom when that's where you were.
     let c2 = Rc::downgrade(&chat);
-    scroll.vadjustment().connect_upper_notify(move |a| {
+    let stay = move |a: &gtk::Adjustment| {
         if let Some(c) = c2.upgrade() {
             if c.stick.get() && !c.loading.get() {
                 // After this layout: a value set in the middle of it isn't drawn until the next one.
@@ -319,7 +319,10 @@ fn page(win: &Window, ch: Channel, reply: bool) -> adw::NavigationPage {
                 glib::idle_add_local_once(move || a.set_value(a.upper() - a.page_size()));
             }
         }
-    });
+    };
+    scroll.vadjustment().connect_upper_notify(stay.clone());
+    // Less room (the keyboard opened): the newest message stays in view too.
+    scroll.vadjustment().connect_page_size_notify(stay);
     let body = vbox(0);
     // Who is in this conversation's call or voice channel.
     let in_call = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["in-call"]).visible(false).build();
@@ -335,9 +338,11 @@ fn page(win: &Window, ch: Channel, reply: bool) -> adw::NavigationPage {
     body.append(&typing_label);
     let can_send = store::with(|s| s.can_send(&ch.id));
     let archived = ch.thread_metadata.as_ref().is_some_and(|m| m.archived || m.locked);
+    let mut writing = None;
     if can_send && !archived {
-        let comp = chat.clone().build_composer();
+        let (comp, suggestions, field) = chat.clone().build_composer();
         body.append(&comp);
+        writing = Some((suggestions, field));
     } else {
         let note = gtk::Label::builder().label(if archived { t("This thread is archived.") } else { t("You can't send messages here.") }).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).css_classes(["dim-label", "composer-note"]).build();
         body.append(&note);
@@ -417,7 +422,11 @@ fn page(win: &Window, ch: Channel, reply: bool) -> adw::NavigationPage {
     let tv = adw::ToolbarView::new();
     tv.add_top_bar(&bar.hb);
     tv.set_content(Some(&body));
-    let page = adw::NavigationPage::builder().title(&title).tag(format!("chat:{}", ch.id)).child(&tv).build();
+    let page = adw::NavigationPage::builder().title(&title).tag(format!("chat:{}", ch.id)).build();
+    match writing {
+        Some((suggestions, field)) => page.set_child(Some(&keep_field(&tv, suggestions.upcast_ref(), &field, overlay.upcast_ref()))),
+        None => page.set_child(Some(&tv)),
+    }
     let c2 = chat.clone();
     page.connect_shown(move |_| {
         if let Some(s) = session::current() {
@@ -1148,14 +1157,17 @@ impl Chat {
 
     // ---------------------------------------------------------------- composer
 
-    fn build_composer(self: Rc<Self>) -> gtk::Box {
+    /// The composer, what holds its suggestions, and its text field.
+    fn build_composer(self: Rc<Self>) -> (gtk::Box, gtk::Box, gtk::ScrolledWindow) {
         let root = vbox(0);
         root.add_css_class("composer");
         // Suggestions (autocomplete) above everything.
         let suggest = vbox(0);
         suggest.add_css_class("suggestions");
         suggest.set_visible(false);
-        root.append(&suggest);
+        let suggestions = vbox(0);
+        suggestions.append(&suggest);
+        root.append(&suggestions);
         // Reply / edit bar.
         let bar = hbox(8);
         bar.add_css_class("composer-bar");
@@ -1182,6 +1194,7 @@ impl Chat {
         let sc = gtk::ScrolledWindow::builder().child(&view).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(140).hexpand(true).css_classes(["composer-field"]).build();
         let placeholder = gtk::Label::builder().label(f("Message {where}", &[("where", &store::with(|s| s.channel(&self.channel_id).map(|c| if c.guild_id.is_some() && !c.is_thread() { format!("#{}", s.channel_title(c)) } else { s.channel_title(c) }).unwrap_or_default()))])).css_classes(["composer-placeholder"]).xalign(0.0).can_target(false).margin_start(14).ellipsize(gtk::pango::EllipsizeMode::End).build();
         let o = gtk::Overlay::new();
+        crate::ui::util::follows_width(&view);
         o.set_child(Some(&sc));
         o.add_overlay(&placeholder);
         o.set_hexpand(true);
@@ -1302,7 +1315,7 @@ impl Chat {
                 });
             }
         });
-        root
+        (root, suggestions, sc)
     }
 
     fn typing(&self) {
@@ -1902,4 +1915,46 @@ pub fn test_action(kind: &str, channel_id: &str, arg: &str) {
         }
         _ => {}
     }
+}
+
+/// The phone on its side with the keyboard open: the field to write in stays on the screen. The suggestions above it make
+/// room first, then the top bar (it's there again when the keyboard closes), in the end the messages too.
+fn keep_field(tv: &adw::ToolbarView, suggestions: &gtk::Widget, field: &gtk::ScrolledWindow, messages: &gtk::Widget) -> gtk::Overlay {
+    let (page, bin) = crate::ui::util::steps(tv, 320, 100);
+    for (when, bar_goes, messages_go) in [("max-height: 293px", false, false), ("max-height: 240px or max-height: 160sp", true, false), ("max-height: 190px", true, true)] {
+        let Ok(c) = adw::BreakpointCondition::parse(when) else { continue };
+        let low = adw::Breakpoint::new(c);
+        low.add_setter(suggestions, "visible", Some(&false.to_value()));
+        low.add_setter(field, "max-content-height", Some(&64.to_value()));
+        if bar_goes {
+            low.add_setter(tv, "reveal-top-bars", Some(&false.to_value()));
+        }
+        if messages_go {
+            low.add_setter(messages, "visible", Some(&false.to_value()));
+        }
+        bin.add_breakpoint(low);
+    }
+    // The line being written on stays in view when the field gets another height, and a text that fits is shown from its
+    // top. (Worked out from the view itself: after a turn its adjustment still has the height of before, so
+    // scroll_mark_onscreen went too far and left a gap below the text.)
+    if let Some(v) = field.child().and_downcast::<gtk::TextView>() {
+        let v = v.downgrade();
+        field.vadjustment().connect_page_size_notify(move |_| {
+            let Some(v) = v.upgrade() else { return };
+            let frames = std::cell::Cell::new(0);
+            v.add_tick_callback(move |v, _| {
+                frames.set(frames.get() + 1);
+                if frames.get() < 4 {
+                    return gtk::glib::ControlFlow::Continue;
+                }
+                if let Some(a) = v.vadjustment() {
+                    let (b, bottom) = (v.buffer(), |r: gtk::gdk::Rectangle| r.y() + r.height());
+                    let below = bottom(v.iter_location(&b.end_iter())) - bottom(v.iter_location(&b.iter_at_mark(&b.get_insert())));
+                    a.set_value((a.upper() - f64::from(v.height() + below)).max(0.0));
+                }
+                gtk::glib::ControlFlow::Break
+            });
+        });
+    }
+    page
 }
