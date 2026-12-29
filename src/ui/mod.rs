@@ -2,6 +2,8 @@
 //! The window's screens.
 
 // The shared blurbar.rs is identical in every Ctrl app; not every app uses all of it.
+pub mod calm;
+pub mod room;
 pub mod unreadable;
 #[allow(dead_code)]
 pub mod blurbar;

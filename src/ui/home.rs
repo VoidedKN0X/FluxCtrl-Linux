@@ -179,6 +179,7 @@ pub fn select_tab(name: &str) {
 
 pub fn page(win: &Window) -> adw::NavigationPage {
     let stack = adw::ViewStack::new();
+    stack.set_vhomogeneous(false);
     let tabs = [("chats", t("Chats"), "fluxctrl-chat-symbolic"), ("communities", t("Communities"), "fluxctrl-groups-symbolic"), ("inbox", t("Inbox"), "fluxctrl-inbox-symbolic")];
     stack.add_titled_with_icon(&crate::ui::chats::view(win), Some("chats"), tabs[0].1, tabs[0].2);
     stack.add_titled_with_icon(&crate::ui::guilds::view(win), Some("communities"), tabs[1].1, tabs[1].2);
@@ -191,6 +192,7 @@ pub fn page(win: &Window) -> adw::NavigationPage {
     bar_blur.set_halign(gtk::Align::Center);
     bar_blur.set_valign(gtk::Align::End);
     overlay.add_overlay(&bar_blur);
+    crate::ui::room::bar(win.widget(), &bar_blur);
     // FLUXCTRL_TEST_FRAMES=<s> (test builds): measures scrolling under the bar.
     #[cfg(feature = "testhooks")]
     crate::ui::frametest::schedule(&stack, "FLUXCTRL_TEST_FRAMES");

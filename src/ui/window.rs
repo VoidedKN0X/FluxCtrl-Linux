@@ -81,6 +81,8 @@ impl Window {
                 }
             }
         });
+        // Typing in a question goes on when the window gets lower or is turned (calm.rs).
+        crate::ui::calm::dialogs(&win);
         crate::ui::release::watch(&win, &nav);
         let this = Self(Rc::new(Inner { win, nav, toasts, said: RefCell::default(), pending: RefCell::new(vec![]), viewing: RefCell::default() }));
         CURRENT.with(|c| c.replace(Some(this.clone())));
