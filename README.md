@@ -143,7 +143,14 @@ the release notes, and check where it was built with the [GitHub CLI](https://cl
 
 ## Privacy
 
-FluxCtrl has no server of its own and no analytics. It only talks to the servers and services you set up or that the app is for, and sends your data, sign-ins and keys nowhere else.
+FluxCtrl has no server of its own and no analytics. It only talks to:
+
+- **your Fluxer server**: its API, Gateway and media addresses
+- **its LiveKit call server**, during a call
+- **your ntfy server**, only when you turn on push
+
+Pictures in link previews come through your Fluxer server, never from the linked site. The links on the
+You page and the links you tap open in your browser.
 
 ## Security
 
