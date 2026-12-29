@@ -4,6 +4,10 @@ What changed in each release of FluxCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.FluxCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.21 (2026-12-29)
+
+a message the server refuses now stays in the chat with the reason, and holding it offers "Try again" and "Delete"; before, it went back into the text field and could get mixed up with what you were typing. When the server doesn't answer, the app says it isn't known whether the message was sent. Tapping hidden text could end the app; that no longer happens. Holding your finger on a mention or a link opens the message's menu instead of the link, and you can scroll the chat when your finger starts on a message with a link. The chat no longer jumps after you add a reaction.
+
 ## v1.0.20 (2026-12-29)
 
 Chats keep less in memory: the rows of a chat that was drawn anew stayed in memory, which added up with every message you sent (in a test on a PC, 12 messages took 37 MB, now 2). Long menus: with the phone on its side the last lines of the menu of a message, such as Delete, could not be reached; now the menu scrolls. A long new post scrolls along while you type. In a low window (on its side, with the keyboard open) the tab bar steps aside, and the field you type in comes back into sight when you turn the phone. Tested on a PC with the phone's system and a stand-in for the server, at normal and double text size; a long post, sending, the menu of a message, and the update from 1.0.19 with an app PIN, a change of the PIN and a restart were also checked on a Fairphone 6.
