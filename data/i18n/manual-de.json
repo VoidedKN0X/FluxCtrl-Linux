@@ -499,5 +499,8 @@
 "Couldn't send: {a0} Long-press to retry or delete.": "Senden fehlgeschlagen: {a0} Lange drücken zum Wiederholen oder Löschen.",
 "The server didn't answer, so it isn't known whether this was sent. Long-press to retry or delete.": "Der Server hat nicht geantwortet, daher ist nicht sicher, ob das gesendet wurde. Lange drücken zum Wiederholen oder Löschen.",
 "Maybe sent": "Vielleicht gesendet",
-"Message not sent": "Nachricht nicht gesendet"
+"Message not sent": "Nachricht nicht gesendet",
+"The PIN can't be recovered. FluxCtrl will sign you out, delete what it keeps on this phone (your sign-in, saved pictures and its settings) and turn the app lock off. Your account and chats on the server aren't touched. You'll confirm with your phone's password first.": "Die PIN kann nicht wiederhergestellt werden. FluxCtrl meldet dich ab, löscht, was es auf diesem Smartphone aufbewahrt (deine Anmeldung, gespeicherte Bilder und die Einstellungen), und schaltet die App-Sperre aus. Dein Konto und deine Chats auf dem Server bleiben unberührt. Du bestätigst zuerst mit dem Passwort deines Smartphones.",
+"Confirm with your phone's password": "Bestätige mit dem Passwort deines Smartphones",
+"Couldn't confirm it's you. Nothing was deleted.": "Konnte nicht bestätigen, dass du es bist. Es wurde nichts gelöscht."
 }

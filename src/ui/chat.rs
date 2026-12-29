@@ -781,7 +781,7 @@ impl Chat {
             let start = vbox(6);
             start.add_css_class("chat-start");
             let title = store::with(|s| s.channel(&self.channel_id).map(|c| s.channel_title(c)).unwrap_or_default());
-            start.append(&gtk::Label::builder().label(&title).xalign(0.0).wrap(true).css_classes(["title-2"]).build());
+            start.append(&gtk::Label::builder().label(&title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["title-2"]).build());
             start.append(&label(t("This is the beginning of the conversation."), &["dim-label"]));
             self.list.append(&start);
         }
@@ -1139,7 +1139,7 @@ impl Chat {
         for (text, icon_name, danger, action) in items {
             let content = hbox(12);
             content.append(&gtk::Image::from_icon_name(icon_name));
-            content.append(&gtk::Label::builder().label(&text).xalign(0.0).hexpand(true).build());
+            content.append(&gtk::Label::builder().label(&text).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build());
             let b = gtk::Button::builder().child(&content).css_classes(["flat", "menu-entry"]).build();
             if danger {
                 b.add_css_class("danger");
@@ -1751,7 +1751,7 @@ impl Chat {
         for (text, icon_name, retry) in [(t("Try again"), "view-refresh-symbolic", true), (t("Delete"), "user-trash-symbolic", false)] {
             let content = hbox(12);
             content.append(&gtk::Image::from_icon_name(icon_name));
-            content.append(&gtk::Label::builder().label(text).xalign(0.0).hexpand(true).build());
+            content.append(&gtk::Label::builder().label(text).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build());
             let b = gtk::Button::builder().child(&content).css_classes(["flat", "menu-entry"]).build();
             if !retry {
                 b.add_css_class("danger");
@@ -1828,7 +1828,7 @@ impl Chat {
             for (id, name) in found {
                 let r = hbox(8);
                 r.append(&crate::ui::images::user_avatar(&id, self.guild_id.as_deref(), 24));
-                r.append(&gtk::Label::new(Some(&name)));
+                r.append(&gtk::Label::builder().label(&name).ellipsize(gtk::pango::EllipsizeMode::End).build());
                 items.push((r.upcast(), format!("<@{id}> ")));
             }
             if let Some(g) = &self.guild_id {
@@ -1855,7 +1855,7 @@ impl Chat {
             let g = self.guild_id.clone().unwrap_or_default();
             let chans: Vec<(String, String)> = store::with(|s| s.guild_layout(&g).into_iter().flat_map(|(_, v)| v).filter(|c| c.has_messages() && c.name.as_deref().unwrap_or_default().to_lowercase().contains(&q)).map(|c| (c.id.clone(), c.name.clone().unwrap_or_default())).take(6).collect());
             for (id, name) in chans {
-                items.push((gtk::Label::new(Some(&format!("#{name}"))).upcast(), format!("<#{id}> ")));
+                items.push((gtk::Label::builder().label(format!("#{name}")).ellipsize(gtk::pango::EllipsizeMode::End).build().upcast(), format!("<#{id}> ")));
             }
         } else if let Some(q) = word.strip_prefix(':').filter(|q| q.chars().count() >= 2 && !q.contains(':')) {
             for e in crate::ui::emoji::search(q, self.guild_id.as_deref(), 8) {
@@ -1865,7 +1865,7 @@ impl Chat {
                     None => r.append(&gtk::Label::builder().label(&e.name).css_classes(["suggest-emoji"]).build()),
                 }
                 let shown = if e.id.is_some() { format!(":{}:", e.name) } else { format!(":{}:", crate::ui::emoji::short_name(&e.name)) };
-                r.append(&gtk::Label::new(Some(&shown)));
+                r.append(&gtk::Label::builder().label(&shown).ellipsize(gtk::pango::EllipsizeMode::End).build());
                 let insert = match &e.id {
                     Some(id) => format!("<{}:{}:{id}> ", if e.animated { "a" } else { "" }, e.name),
                     None => e.name.clone(),
@@ -1896,7 +1896,7 @@ impl Chat {
 /// A suggestion with what it does under it.
 fn two_lines(title: &str, sub: &str) -> gtk::Widget {
     let v = vbox(0);
-    v.append(&gtk::Label::builder().label(title).xalign(0.0).build());
+    v.append(&gtk::Label::builder().label(title).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build());
     v.append(&gtk::Label::builder().label(sub).xalign(0.0).wrap(true).css_classes(["msg-time"]).build());
     v.upcast()
 }
@@ -1916,7 +1916,7 @@ pub fn poll_widget(_host: &Rc<dyn Host>, m: &Message) -> gtk::Widget {
     let p = m.poll.clone().unwrap_or_default();
     let card = vbox(6);
     card.add_css_class("poll");
-    card.append(&gtk::Label::builder().label(p["question"]["text"].as_str().unwrap_or_default()).xalign(0.0).wrap(true).css_classes(["poll-question"]).build());
+    card.append(&gtk::Label::builder().label(p["question"]["text"].as_str().unwrap_or_default()).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["poll-question"]).build());
     let results = &p["results"];
     let total = results["total_votes"].as_i64().unwrap_or(0);
     let finalized = results["is_finalized"].as_bool().unwrap_or(false);
@@ -1931,7 +1931,7 @@ pub fn poll_widget(_host: &Rc<dyn Host>, m: &Message) -> gtk::Widget {
         if mine.contains(&id) {
             top.append(&icon("object-select-symbolic", 14, &["accent-icon"]));
         }
-        top.append(&gtk::Label::builder().label(&text).xalign(0.0).hexpand(true).wrap(true).build());
+        top.append(&gtk::Label::builder().label(&text).xalign(0.0).hexpand(true).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).build());
         top.append(&gtk::Label::builder().label(count.to_string()).css_classes(["msg-time"]).build());
         row.append(&top);
         let bar = gtk::ProgressBar::builder().fraction(if total > 0 { count as f64 / total as f64 } else { 0.0 }).build();

@@ -64,7 +64,7 @@ fn guild_row(win: &Window, gid: &str) -> gtk::Widget {
 fn fill(win: &Window, col: &gtk::Box) {
     clear(col);
     if !store::with(|s| s.ready) {
-        col.append(&gtk::Spinner::builder().spinning(true).halign(gtk::Align::Center).margin_top(48).width_request(32).height_request(32).build());
+        col.append(&crate::ui::chats::not_ready());
         return;
     }
     let ids = store::with(|s| s.ordered_guilds().into_iter().filter(|g| s.guilds.get(g).is_some_and(|x| !x.unavailable)).collect::<Vec<_>>());
@@ -91,9 +91,13 @@ pub fn view(win: &Window) -> gtk::Widget {
     let pending = Rc::new(std::cell::Cell::new(false));
     let (w, c) = (win.clone(), col.clone());
     let draw: Rc<dyn Fn()> = Rc::new(move || fill(&w, &c));
-    for k in [Kind::Guilds, Kind::Unread, Kind::Session] {
+    for k in [Kind::Guilds, Kind::Unread, Kind::Session, Kind::Connection] {
         let (draw, p) = (draw.clone(), pending.clone());
         events::on(k, &col, move |_| {
+            // (The connection counts only while nothing came from the server yet.)
+            if k == Kind::Connection && (store::with(|s| s.ready) || !crate::ui::home::offline()) {
+                return;
+            }
             if p.replace(true) {
                 return;
             }
@@ -179,7 +183,7 @@ fn channel_row(win: &Window, c: &Channel, indent: bool) -> gtk::Widget {
             r.set_margin_top(2);
             r.set_margin_bottom(2);
             r.append(&crate::ui::images::user_avatar(&uid, c.guild_id.as_deref(), 22));
-            r.append(&gtk::Label::builder().label(store::with(|s| s.name(&uid, c.guild_id.as_deref()))).xalign(0.0).css_classes(["caption"]).build());
+            r.append(&gtk::Label::builder().label(store::with(|s| s.name(&uid, c.guild_id.as_deref()))).xalign(0.0).css_classes(["caption"]).ellipsize(gtk::pango::EllipsizeMode::End).build());
             wrap.append(&r);
         }
     }
@@ -312,7 +316,12 @@ pub fn guild_page(win: &Window, gid: &str) -> adw::NavigationPage {
                     let open = !collapsed.borrow().contains(&cat.id);
                     let head = hbox(6);
                     head.append(&icon(if open { "go-down-symbolic" } else { "go-next-symbolic" }, 12, &["dim-label"]));
-                    head.append(&ctrl_label(cat.name.as_deref().unwrap_or_default()));
+                    let name = ctrl_label(cat.name.as_deref().unwrap_or_default());
+                    name.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+                    name.set_lines(2);
+                    name.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                    name.set_tooltip_text(cat.name.as_deref());
+                    head.append(&name);
                     let hb = gtk::Button::builder().child(&head).css_classes(["flat", "category-button"]).build();
                     let (c2, cid, gid2) = (collapsed.clone(), cat.id.clone(), id.clone());
                     hb.connect_clicked(move |_| {

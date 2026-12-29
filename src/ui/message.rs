@@ -75,7 +75,7 @@ fn reply_quote(host: &Rc<dyn Host>, m: &Message) -> Option<gtk::Widget> {
     match &m.referenced_message {
         Some(rm) => {
             b.append(&images::user_avatar(&rm.author.id, g.as_deref(), 16));
-            b.append(&gtk::Label::builder().label(store::with(|s| s.name(&rm.author.id, g.as_deref()))).css_classes(["reply-name"]).build());
+            b.append(&gtk::Label::builder().label(store::with(|s| s.name(&rm.author.id, g.as_deref()))).css_classes(["reply-name"]).ellipsize(gtk::pango::EllipsizeMode::End).build());
             let text = crate::notify::summary(rm);
             b.append(&gtk::Label::builder().label(text.replace('\n', " ")).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).hexpand(true).css_classes(["reply-text"]).build());
         }
@@ -209,13 +209,13 @@ fn embed_widget(host: &Rc<dyn Host>, m: &Message, e: &Embed) -> Option<gtk::Widg
     }
     let g = host.guild();
     if let Some(p) = e.provider.as_ref().and_then(|p| p.name.clone()) {
-        card.append(&gtk::Label::builder().label(&p).xalign(0.0).css_classes(["embed-provider"]).build());
+        card.append(&gtk::Label::builder().label(&p).xalign(0.0).css_classes(["embed-provider"]).ellipsize(gtk::pango::EllipsizeMode::End).build());
     }
     if let Some(a) = e.author.as_ref().and_then(|a| a.name.clone()) {
-        card.append(&gtk::Label::builder().label(&a).xalign(0.0).wrap(true).css_classes(["embed-author"]).build());
+        card.append(&gtk::Label::builder().label(&a).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["embed-author"]).build());
     }
     if let Some(title) = &e.title {
-        let l = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["embed-title"]).build();
+        let l = gtk::Label::builder().xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["embed-title"]).build();
         match e.url.as_deref().filter(|u| u.starts_with("http")) {
             Some(u) => l.set_markup(&format!("<a href=\"{}\">{}</a>", glib::markup_escape_text(u), glib::markup_escape_text(title))),
             None => l.set_label(title),
@@ -241,9 +241,9 @@ fn embed_widget(host: &Rc<dyn Host>, m: &Message, e: &Embed) -> Option<gtk::Widg
     }
     for fld in e.fields.iter().take(10) {
         let v = vbox(0);
-        v.append(&gtk::Label::builder().label(fld.name.clone().unwrap_or_default()).xalign(0.0).wrap(true).css_classes(["embed-field-name"]).build());
+        v.append(&gtk::Label::builder().label(fld.name.clone().unwrap_or_default()).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["embed-field-name"]).build());
         let mut ctx = markdown::Ctx::new(g.as_deref(), false);
-        let l = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["embed-text"]).build();
+        let l = gtk::Label::builder().xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["embed-text"]).build();
         let text = fld.value.as_deref().unwrap_or_default();
         l.set_markup(&markdown::to_markup(text, &mut ctx));
         let (h, msg) = (host.clone(), m.clone());
@@ -264,7 +264,7 @@ fn embed_widget(host: &Rc<dyn Host>, m: &Message, e: &Embed) -> Option<gtk::Widg
         }
     }
     if let Some(ft) = e.footer.as_ref().and_then(|f| f.text.clone()) {
-        card.append(&gtk::Label::builder().label(&ft).xalign(0.0).wrap(true).css_classes(["embed-provider"]).build());
+        card.append(&gtk::Label::builder().label(&ft).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["embed-provider"]).build());
     }
     Some(card.upcast())
 }
@@ -337,7 +337,7 @@ pub fn row(host: &Rc<dyn Host>, m: &Message, first: bool, unsent: Option<&State>
             let i = icon(icon_name, 16, &["dim-label"]);
             i.set_size_request(36, -1);
             outer.append(&i);
-            outer.append(&gtk::Label::builder().label(&text).xalign(0.0).wrap(true).hexpand(true).css_classes(["system-text"]).build());
+            outer.append(&gtk::Label::builder().label(&text).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).hexpand(true).css_classes(["system-text"]).build());
             let ts = crate::ui::util::parse_iso(&m.timestamp).unwrap_or(0);
             outer.append(&gtk::Label::builder().label(crate::ui::util::clock(ts)).css_classes(["msg-time"]).valign(gtk::Align::Start).build());
             return outer.upcast();
@@ -416,7 +416,7 @@ pub fn row(host: &Rc<dyn Host>, m: &Message, first: bool, unsent: Option<&State>
     if let Some(th) = &m.thread {
         let chip = hbox(6);
         chip.append(&icon("fluxctrl-thread-symbolic", 14, &["accent-icon"]));
-        chip.append(&gtk::Label::builder().label(th.name.clone().unwrap_or_default()).css_classes(["thread-name"]).build());
+        chip.append(&gtk::Label::builder().label(th.name.clone().unwrap_or_default()).css_classes(["thread-name"]).ellipsize(gtk::pango::EllipsizeMode::End).build());
         if let Some(n) = th.message_count {
             chip.append(&gtk::Label::builder().label(crate::i18n::plural(n, "{n} message", "{n} messages", &[])).css_classes(["msg-time"]).build());
         }

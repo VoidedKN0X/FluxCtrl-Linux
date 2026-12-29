@@ -463,7 +463,7 @@
 "Not everything could be deleted, so the app lock stays on. Try again.": "Tout n'a pas pu être supprimé : le verrouillage reste actif. Réessayez.",
 "Something went wrong": "Une erreur est survenue",
 "Deleting…": "Suppression…",
-"The PIN can't be recovered. FluxCtrl will sign you out, delete what it keeps on this phone (your sign-in, saved pictures and its settings) and turn the app lock off. Your account and chats on the server aren't touched.": "Le code ne peut pas être récupéré. FluxCtrl va vous déconnecter, supprimer ce qu'il conserve sur ce téléphone (votre connexion, les images enregistrées et ses paramètres) et désactiver le verrouillage. Votre compte et vos discussions sur le serveur ne sont pas touchés.",
+"The PIN can't be recovered. FluxCtrl will sign you out, delete what it keeps on this phone (your sign-in, saved pictures and its settings) and turn the app lock off. Your account and chats on the server aren't touched. You'll confirm with your phone's password first.": "Le code ne peut pas être récupéré. FluxCtrl va vous déconnecter, supprimer ce qu'il conserve sur ce téléphone (votre connexion, les images enregistrées et ses paramètres) et désactiver le verrouillage. Votre compte et vos discussions sur le serveur ne sont pas touchés. Vous confirmerez d'abord avec le mot de passe de votre téléphone.",
 "Sign out and delete?": "Se déconnecter et supprimer ?",
 "Sign out and delete": "Déconnecter et supprimer",
 "To use FluxCtrl again you sign in with your password.": "Pour réutiliser FluxCtrl, connectez-vous avec votre mot de passe.",
@@ -517,5 +517,7 @@
 "Couldn't send: {a0} Long-press to retry or delete.": "Envoi impossible : {a0} Appuyez longuement pour réessayer ou supprimer.",
 "The server didn't answer, so it isn't known whether this was sent. Long-press to retry or delete.": "Le serveur n'a pas répondu, on ne sait donc pas si le message est parti. Appuyez longuement pour réessayer ou supprimer.",
 "Maybe sent": "Peut-être envoyé",
-"Message not sent": "Message non envoyé"
+"Message not sent": "Message non envoyé",
+"Confirm with your phone's password": "Confirmez avec le mot de passe de votre téléphone",
+"Couldn't confirm it's you. Nothing was deleted.": "Impossible de confirmer que c'est vous. Rien n'a été supprimé."
 }

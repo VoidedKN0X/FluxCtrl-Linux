@@ -74,7 +74,7 @@ fn thread_row(win: &Window, c: &Channel, first: Option<&Message>) -> gtk::Widget
     if let Some(l) = c.last_message_id.as_deref() {
         meta.push(crate::ui::util::short(crate::api::snowflake_ms(l) / 1000));
     }
-    col.append(&gtk::Label::builder().label(meta.join(" · ")).xalign(0.0).css_classes(["msg-time"]).build());
+    col.append(&gtk::Label::builder().label(meta.join(" · ")).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["msg-time"]).build());
     let b = gtk::Button::builder().child(&col).css_classes(["flat", "card-button"]).build();
     let (w, id) = (win.clone(), c.id.clone());
     b.connect_clicked(move |_| crate::ui::chat::open(&w, &id, false));

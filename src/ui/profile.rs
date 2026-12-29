@@ -73,13 +73,13 @@ pub fn show(win: &Window, user_id: &str, guild_id: Option<&str>) {
         let p = s.presences.get(user_id).cloned().unwrap_or_default();
         (s.name(user_id, guild_id), u.tag(), s.status_of(user_id), p, u.bot)
     });
-    names.append(&gtk::Label::builder().label(&display).xalign(0.0).wrap(true).css_classes(["title-2"]).build());
-    names.append(&gtk::Label::builder().label(if bot { format!("{tag} · BOT") } else { tag.clone() }).xalign(0.0).css_classes(["mono", "dim-label"]).build());
+    names.append(&gtk::Label::builder().label(&display).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["title-2"]).build());
+    names.append(&gtk::Label::builder().label(if bot { format!("{tag} · BOT") } else { tag.clone() }).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["mono", "dim-label"]).build());
     let mut st = crate::ui::chat::status_text(&status);
     if let Some(text) = custom.custom_status.as_ref().and_then(|c| c.shown()) {
         st = format!("{st} · {text}");
     }
-    names.append(&gtk::Label::builder().label(&st).xalign(0.0).wrap(true).css_classes(["caption"]).build());
+    names.append(&gtk::Label::builder().label(&st).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["caption"]).build());
     head.append(&names);
     col.append(&head);
     // What they're doing now.
@@ -224,7 +224,7 @@ pub fn show(win: &Window, user_id: &str, guild_id: Option<&str>) {
                 let grp = group(Some(t("Roles")), None);
                 let fb = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).column_spacing(6).row_spacing(6).build();
                 for (n, c) in roles {
-                    let chip = gtk::Label::builder().css_classes(["role-chip"]).build();
+                    let chip = gtk::Label::builder().css_classes(["role-chip"]).ellipsize(gtk::pango::EllipsizeMode::End).tooltip_text(&n).build();
                     chip.set_markup(&format!("<span foreground=\"{}\">●</span> {}", if c == 0 { "#99AAB5".into() } else { format!("#{:06X}", c) }, glib::markup_escape_text(&n)));
                     fb.insert(&chip, -1);
                 }

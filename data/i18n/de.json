@@ -463,7 +463,7 @@
 "Not everything could be deleted, so the app lock stays on. Try again.": "Es konnte nicht alles gelöscht werden, daher bleibt die App-Sperre an. Versuche es noch einmal.",
 "Something went wrong": "Etwas ist schiefgelaufen",
 "Deleting…": "Wird gelöscht…",
-"The PIN can't be recovered. FluxCtrl will sign you out, delete what it keeps on this phone (your sign-in, saved pictures and its settings) and turn the app lock off. Your account and chats on the server aren't touched.": "Die PIN kann nicht wiederhergestellt werden. FluxCtrl meldet dich ab, löscht, was es auf diesem Smartphone aufbewahrt (deine Anmeldung, gespeicherte Bilder und die Einstellungen), und schaltet die App-Sperre aus. Dein Konto und deine Chats auf dem Server bleiben unberührt.",
+"The PIN can't be recovered. FluxCtrl will sign you out, delete what it keeps on this phone (your sign-in, saved pictures and its settings) and turn the app lock off. Your account and chats on the server aren't touched. You'll confirm with your phone's password first.": "Die PIN kann nicht wiederhergestellt werden. FluxCtrl meldet dich ab, löscht, was es auf diesem Smartphone aufbewahrt (deine Anmeldung, gespeicherte Bilder und die Einstellungen), und schaltet die App-Sperre aus. Dein Konto und deine Chats auf dem Server bleiben unberührt. Du bestätigst zuerst mit dem Passwort deines Smartphones.",
 "Sign out and delete?": "Abmelden und löschen?",
 "Sign out and delete": "Abmelden und löschen",
 "To use FluxCtrl again you sign in with your password.": "Um FluxCtrl wieder zu nutzen, meldest du dich mit deinem Passwort an.",
@@ -517,5 +517,7 @@
 "Couldn't send: {a0} Long-press to retry or delete.": "Senden fehlgeschlagen: {a0} Lange drücken zum Wiederholen oder Löschen.",
 "The server didn't answer, so it isn't known whether this was sent. Long-press to retry or delete.": "Der Server hat nicht geantwortet, daher ist nicht sicher, ob das gesendet wurde. Lange drücken zum Wiederholen oder Löschen.",
 "Maybe sent": "Vielleicht gesendet",
-"Message not sent": "Nachricht nicht gesendet"
+"Message not sent": "Nachricht nicht gesendet",
+"Confirm with your phone's password": "Bestätige mit dem Passwort deines Smartphones",
+"Couldn't confirm it's you. Nothing was deleted.": "Konnte nicht bestätigen, dass du es bist. Es wurde nichts gelöscht."
 }

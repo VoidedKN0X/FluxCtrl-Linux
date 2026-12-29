@@ -100,7 +100,7 @@ passed to LiveKit's E2EE when the engine supports it.
 (ends the session on the server).
 
 **The series' usual**: app lock with its own PIN (PBKDF2, 600,000 rounds) and fingerprint (fprintd);
-"Forgot PIN?" signs you out instead of opening the chats. Theme System/Light/Dark/Black, "Colour from
+"Forgot PIN?" asks for your phone's password, then signs you out instead of opening the chats. Theme System/Light/Dark/Black, "Colour from
 wallpaper" (the phone's accent colour, on by default), Reduce transparency, 24-hour clock, settings
 backup and restore (never the sign-in, push keys, PIN or messages), You page, English, Dutch, French
 and German, app-grid actions (Chats, Communities, Inbox), `--channel`, `--tab`, `--invite`.

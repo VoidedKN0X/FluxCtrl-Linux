@@ -48,6 +48,12 @@ pub fn profile_button(win: &Window) -> gtk::Widget {
     o.upcast()
 }
 
+/// The server can't be reached: waiting for the next try. (Not when it was reached and refused the connection.)
+pub fn offline() -> bool {
+    use crate::api::gateway::State;
+    matches!(store::with(|s| s.conn.clone()), Some(State::Waiting(_)))
+}
+
 /// "Connecting…" next to the wordmark while the Gateway isn't connected.
 fn connection_chip() -> gtk::Label {
     let l = gtk::Label::builder().css_classes(["chip", "muted"]).visible(false).valign(gtk::Align::Center).build();

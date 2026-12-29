@@ -311,8 +311,7 @@ fn friends_row(win: &Window) -> gtk::Widget {
 fn fill(win: &Window, col: &gtk::Box) {
     clear(col);
     if !store::with(|s| s.ready) {
-        let sp = gtk::Spinner::builder().spinning(true).halign(gtk::Align::Center).margin_top(48).width_request(32).height_request(32).build();
-        col.append(&sp);
+        col.append(&not_ready());
         return;
     }
     col.append(&friends_row(win));
@@ -334,6 +333,16 @@ fn fill(win: &Window, col: &gtk::Box) {
 
 thread_local! {
     static PRELOADED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// What stands on a tab until the first list from the server is there: a spinner, or that the server can't be reached.
+pub fn not_ready() -> gtk::Widget {
+    if crate::ui::home::offline() {
+        let v = message_view("network-offline-symbolic", t("Can't reach the server. Check your connection."), None, None);
+        v.set_margin_top(48);
+        return v.upcast();
+    }
+    gtk::Spinner::builder().spinning(true).halign(gtk::Align::Center).margin_top(48).width_request(32).height_request(32).build().upcast()
 }
 
 /// The latest message of each conversation, once per connection.
@@ -419,6 +428,13 @@ pub fn view(win: &Window) -> gtk::Widget {
         let running = ends.replace(Some(std::time::Instant::now() + std::time::Duration::from_millis(10_500))).is_some();
         if !running {
             typing_ends(r2.clone(), ends.clone());
+        }
+    });
+    // Nothing from the server yet and it can't be reached: said on the page (and not taken away by the next try).
+    let r2 = r.clone();
+    events::on(Kind::Connection, &col, move |_| {
+        if !store::with(|s| s.ready) && crate::ui::home::offline() {
+            r2();
         }
     });
     let r2 = r.clone();
