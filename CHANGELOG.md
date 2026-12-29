@@ -4,6 +4,10 @@ What changed in each release of FluxCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.FluxCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.22 (2026-12-29)
+
+Hidden text (spoilers) in a link preview and in "About me" can now be shown with a tap, and people, channels and web links in "About me" open. In the picture viewer, making a picture smaller also works when the second finger comes later, and a swipe from the left edge closes it.
+
 ## v1.0.21 (2026-12-29)
 
 a message the server refuses now stays in the chat with the reason, and holding it offers "Try again" and "Delete"; before, it went back into the text field and could get mixed up with what you were typing. When the server doesn't answer, the app says it isn't known whether the message was sent. Tapping hidden text could end the app; that no longer happens. Holding your finger on a mention or a link opens the message's menu instead of the link, and you can scroll the chat when your finger starts on a message with a link. The chat no longer jumps after you add a reaction.
