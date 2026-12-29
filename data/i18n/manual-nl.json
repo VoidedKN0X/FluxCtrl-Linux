@@ -495,5 +495,9 @@
  "Touch the fingerprint sensor": "Raak de vingerafdruksensor aan",
 "A fingerprint was added or removed. Unlock with your PIN, then turn fingerprint unlock on again.": "Er is een vingerafdruk toegevoegd of verwijderd. Ontgrendel met je pincode en zet ontgrendelen met vingerafdruk daarna opnieuw aan.",
 "This sign-in can't be read any more. Sign in again.": "Deze aanmelding kan niet meer worden gelezen. Meld je opnieuw aan.",
-"It isn't clear whether the new PIN was saved. Enter it again. Until that works, either PIN may open the app.": "Het is niet duidelijk of de nieuwe pincode bewaard is. Voer ze opnieuw in. Tot dat lukt, kan elk van beide pincodes de app openen."
+"It isn't clear whether the new PIN was saved. Enter it again. Until that works, either PIN may open the app.": "Het is niet duidelijk of de nieuwe pincode bewaard is. Voer ze opnieuw in. Tot dat lukt, kan elk van beide pincodes de app openen.",
+"Couldn't send: {a0} Long-press to retry or delete.": "Versturen mislukt: {a0} Houd ingedrukt om opnieuw te proberen of te verwijderen.",
+"The server didn't answer, so it isn't known whether this was sent. Long-press to retry or delete.": "De server antwoordde niet, dus het is niet zeker of dit is verstuurd. Houd ingedrukt om opnieuw te proberen of te verwijderen.",
+"Maybe sent": "Misschien verstuurd",
+"Message not sent": "Bericht niet verstuurd"
 }

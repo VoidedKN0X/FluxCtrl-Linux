@@ -495,5 +495,9 @@
  "Touch the fingerprint sensor": "Berühre den Fingerabdrucksensor",
 "A fingerprint was added or removed. Unlock with your PIN, then turn fingerprint unlock on again.": "Ein Fingerabdruck wurde hinzugefügt oder entfernt. Entsperre mit deiner PIN und aktiviere das Entsperren per Fingerabdruck dann erneut.",
 "This sign-in can't be read any more. Sign in again.": "Diese Anmeldung kann nicht mehr gelesen werden. Melde dich neu an.",
-"It isn't clear whether the new PIN was saved. Enter it again. Until that works, either PIN may open the app.": "Es ist nicht klar, ob die neue PIN gespeichert wurde. Gib sie noch einmal ein. Bis das klappt, kann jede der beiden PINs die App öffnen."
+"It isn't clear whether the new PIN was saved. Enter it again. Until that works, either PIN may open the app.": "Es ist nicht klar, ob die neue PIN gespeichert wurde. Gib sie noch einmal ein. Bis das klappt, kann jede der beiden PINs die App öffnen.",
+"Couldn't send: {a0} Long-press to retry or delete.": "Senden fehlgeschlagen: {a0} Lange drücken zum Wiederholen oder Löschen.",
+"The server didn't answer, so it isn't known whether this was sent. Long-press to retry or delete.": "Der Server hat nicht geantwortet, daher ist nicht sicher, ob das gesendet wurde. Lange drücken zum Wiederholen oder Löschen.",
+"Maybe sent": "Vielleicht gesendet",
+"Message not sent": "Nachricht nicht gesendet"
 }

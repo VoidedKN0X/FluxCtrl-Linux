@@ -12,7 +12,9 @@ use crate::api::types::{Attachment, Embed, Message, Reaction, mtype};
 use crate::i18n::{f, t};
 use crate::store;
 use crate::ui::images;
+use crate::ui::links;
 use crate::ui::markdown;
+use crate::ui::unsent::State;
 use crate::ui::widgets::*;
 
 /// What a row needs from its chat.
@@ -103,18 +105,29 @@ pub fn text_label(host: &Rc<dyn Host>, m: &Message, reveal: bool) -> gtk::Label 
         if let Some(_n) = uri.strip_prefix("spoiler:") {
             let g = h.guild();
             let mut ctx = markdown::Ctx::new(g.as_deref(), true);
-            lbl.set_markup(&markdown::to_markup(&msg.content, &mut ctx));
+            // (Not from here: new text ends the label's own gestures, and one of them may still be at work.)
+            let (lbl, markup) = (lbl.downgrade(), markdown::to_markup(&msg.content, &mut ctx));
+            glib::idle_add_local_once(move || {
+                if let Some(lbl) = lbl.upgrade() {
+                    lbl.set_markup(&markup);
+                }
+            });
             return glib::Propagation::Stop;
         }
         h.open_link(uri, &msg);
         glib::Propagation::Stop
     });
+    links::free(&l);
     l
 }
 
 fn attachment_widget(host: &Rc<dyn Host>, m: &Message, a: &Attachment) -> gtk::Widget {
     let api = crate::session::api();
     let url = a.proxy_url.clone().or(a.url.clone()).unwrap_or_default();
+    // (One of ours that isn't on the server yet has no address.)
+    if a.url.as_deref() == Some("") && !a.expired {
+        return file_row("mail-attachment-symbolic", &a.filename, &crate::ui::util::size(a.size)).upcast();
+    }
     if a.expired || url.is_empty() {
         return file_row("mail-attachment-symbolic", &a.filename, t("This file has expired")).upcast();
     }
@@ -205,6 +218,7 @@ fn embed_widget(host: &Rc<dyn Host>, m: &Message, e: &Embed) -> Option<gtk::Widg
             h.open_link(uri, &msg);
             glib::Propagation::Stop
         });
+        links::free(&l);
         card.append(&l);
     }
     if let Some(d) = &e.description {
@@ -216,6 +230,7 @@ fn embed_widget(host: &Rc<dyn Host>, m: &Message, e: &Embed) -> Option<gtk::Widg
             h.open_link(uri, &msg);
             glib::Propagation::Stop
         });
+        links::free(&l);
         card.append(&l);
     }
     for fld in e.fields.iter().take(10) {
@@ -224,6 +239,7 @@ fn embed_widget(host: &Rc<dyn Host>, m: &Message, e: &Embed) -> Option<gtk::Widg
         let mut ctx = markdown::Ctx::new(g.as_deref(), false);
         let l = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["embed-text"]).build();
         l.set_markup(&markdown::to_markup(fld.value.as_deref().unwrap_or_default(), &mut ctx));
+        links::free(&l);
         v.append(&l);
         card.append(&v);
     }
@@ -290,13 +306,14 @@ fn system_text(m: &Message, guild: Option<&str>) -> Option<(String, &'static str
 }
 
 /// Builds a message row. [first]: starts a new run (picture and name shown).
-pub fn row(host: &Rc<dyn Host>, m: &Message, first: bool, pending: bool) -> gtk::Widget {
+pub fn row(host: &Rc<dyn Host>, m: &Message, first: bool, unsent: Option<&State>) -> gtk::Widget {
     let g = host.guild();
     let outer = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     outer.add_css_class("msg-row");
     if first {
         outer.add_css_class("first");
     }
+    let pending = unsent == Some(&State::Sending);
     if pending {
         outer.add_css_class("pending");
     }
@@ -408,15 +425,26 @@ pub fn row(host: &Rc<dyn Host>, m: &Message, first: bool, pending: bool) -> gtk:
         fb.insert(&add, -1);
         col.append(&fb);
     }
+    let why = match unsent {
+        Some(State::Refused(e)) => Some(f("Couldn't send: {a0} Long-press to retry or delete.", &[("a0", &format!("{e}{}", if e.ends_with(['.', '!', '?']) { "" } else { "." }))])),
+        Some(State::Maybe) => Some(t("The server didn't answer, so it isn't known whether this was sent. Long-press to retry or delete.").to_string()),
+        _ => None,
+    };
+    if let Some(why) = why {
+        col.append(&gtk::Label::builder().label(why).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["error", "caption"]).build());
+    }
     outer.append(&col);
     // Long press or right click: the message's menu.
     if !pending {
-        let lp = gtk::GestureLongPress::new();
-        let (h, msg, o2) = (host.clone(), m.clone(), outer.clone());
+        let (h, msg) = (host.clone(), m.clone());
+        // (Before the pictures and buttons in it.)
+        let lp = gtk::GestureLongPress::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
         lp.connect_pressed(move |g, _, _| {
-            crate::haptic::haptic(crate::app_id(), crate::haptic::FIRM);
             g.set_state(gtk::EventSequenceState::Claimed);
-            h.menu(o2.upcast_ref(), &msg);
+            crate::haptic::haptic(crate::app_id(), crate::haptic::FIRM);
+            if let Some(row) = g.widget() {
+                h.menu(&row, &msg);
+            }
         });
         outer.add_controller(lp);
         let rc = gtk::GestureClick::builder().button(3).build();

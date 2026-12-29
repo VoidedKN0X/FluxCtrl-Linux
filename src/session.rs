@@ -180,6 +180,7 @@ pub fn stop(revoke: bool) {
     }
     store::reset();
     crate::ui::draft::forget();
+    crate::ui::unsent::forget();
     events::emit(&Event::Session);
 }
 

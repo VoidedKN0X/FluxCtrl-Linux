@@ -30,6 +30,8 @@ pub mod sent_on;
 pub enum ApiError {
     /// No answer: offline, DNS, TLS, timeout.
     Network(String),
+    /// A change went out and no answer came: the server may have carried it out.
+    NoAnswer,
     /// An error response: status, code (`INVALID_FORM_BODY`, …), message and the whole body.
     Http { status: u16, code: String, message: String, body: Value },
     /// A change that would have gone on as a GET, in words ([sent_on]).
@@ -60,7 +62,7 @@ impl ApiError {
     pub fn text(&self) -> String {
         match self {
             ApiError::SentOn(said) => said.clone(),
-            ApiError::Network(_) => crate::i18n::t("Can't reach the server. Check your connection.").to_string(),
+            ApiError::Network(_) | ApiError::NoAnswer => crate::i18n::t("Can't reach the server. Check your connection.").to_string(),
             ApiError::Http { status: 401, .. } => crate::i18n::t("You're signed out. Sign in again.").to_string(),
             ApiError::Http { status: 403, message, .. } if !message.is_empty() => message.clone(),
             ApiError::Http { status: 429, .. } => crate::i18n::t("Too many requests. Try again in a moment.").to_string(),
@@ -83,6 +85,7 @@ impl std::fmt::Display for ApiError {
         match self {
             ApiError::SentOn(said) => f.write_str(said),
             ApiError::Network(e) => write!(f, "network: {e}"),
+            ApiError::NoAnswer => f.write_str("no answer"),
             ApiError::Http { status, code, message, .. } => write!(f, "{status} {code}: {message}"),
             ApiError::Decode(e) => write!(f, "decode: {e}"),
         }
@@ -275,10 +278,16 @@ impl Api {
                     rb.multipart(form)
                 }
             };
-            let resp = rb.send().await.map_err(|e| sent_on::message(&e).map_or_else(|| ApiError::Network(e.to_string()), ApiError::SentOn))?;
+            let change = method != reqwest::Method::GET;
+            let resp = rb.send().await.map_err(|e| match sent_on::message(&e) {
+                Some(said) => ApiError::SentOn(said),
+                // (No connection at all: it never left.)
+                None if change && !e.is_connect() && !e.is_builder() => ApiError::NoAnswer,
+                None => ApiError::Network(e.to_string()),
+            })?;
             let status = resp.status().as_u16();
             let retry_header = resp.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|s| s.parse::<f64>().ok());
-            let bytes = resp.bytes().await.map_err(|e| ApiError::Network(e.to_string()))?;
+            let bytes = resp.bytes().await.map_err(|e| if change { ApiError::NoAnswer } else { ApiError::Network(e.to_string()) })?;
             if (200..300).contains(&status) {
                 if bytes.is_empty() {
                     return Ok(Value::Null);

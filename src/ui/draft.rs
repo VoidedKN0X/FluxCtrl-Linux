@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! What is being written per account and channel, kept while FluxCtrl runs (never on the disk): leaving a chat, an edit in
-//! between or a message that couldn't be sent doesn't cost your text. Gone when you sign out.
+//! What is being written per account and channel, kept while FluxCtrl runs (never on the disk): leaving a chat or an edit in
+//! between doesn't cost your text. Gone when you sign out. (A message that couldn't be sent stays in the chat: [super::unsent].)
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -48,7 +48,7 @@ pub struct Left {
     pub editing: Option<(Message, String)>,
 }
 
-type Key = (String, String);
+pub type Key = (String, String);
 
 thread_local! {
     /// By account and channel.
@@ -58,7 +58,7 @@ thread_local! {
 }
 
 /// Nothing is kept for nobody (signed out meanwhile), nor for another account than the one signed in now.
-fn key(account: &str, id: &str) -> Option<Key> {
+pub fn key(account: &str, id: &str) -> Option<Key> {
     (!account.is_empty() && account == crate::session::me()).then(|| (account.to_string(), id.to_string()))
 }
 
@@ -107,7 +107,7 @@ mod tests {
     #[test]
     fn nothing_written_is_lost() {
         let msg = |id: &str| Message { id: id.into(), ..Default::default() };
-        // A message that couldn't be sent comes back in front of what was written since.
+        // What was left first stands in front of what was left later.
         let both = Draft { reply: Some(msg("1")), quiet_reply: true, ..d("first", 1) }.then(d("second", 2));
         assert_eq!((both.text.as_str(), both.files.len(), both.quiet_reply), ("first\nsecond", 3, true));
         assert_eq!(both.reply.unwrap().id, "1");

@@ -513,5 +513,9 @@
 "The server sent this change on to another address ({host}), so it wasn't carried out. Check the server address in FluxCtrl.": "Der Server hat diese Änderung an eine andere Adresse ({host}) weitergeleitet, deshalb wurde sie nicht ausgeführt. Prüfe die Serveradresse in FluxCtrl.",
 "This couldn't be saved. Is this phone's storage full?": "Das konnte nicht gespeichert werden. Ist der Speicher dieses Telefons voll?",
 "A fingerprint was added or removed. Unlock with your PIN, then turn fingerprint unlock on again.": "Ein Fingerabdruck wurde hinzugefügt oder entfernt. Entsperre mit deiner PIN und aktiviere das Entsperren per Fingerabdruck dann erneut.",
-"This sign-in can't be read any more. Sign in again.": "Diese Anmeldung kann nicht mehr gelesen werden. Melde dich neu an."
+"This sign-in can't be read any more. Sign in again.": "Diese Anmeldung kann nicht mehr gelesen werden. Melde dich neu an.",
+"Couldn't send: {a0} Long-press to retry or delete.": "Senden fehlgeschlagen: {a0} Lange drücken zum Wiederholen oder Löschen.",
+"The server didn't answer, so it isn't known whether this was sent. Long-press to retry or delete.": "Der Server hat nicht geantwortet, daher ist nicht sicher, ob das gesendet wurde. Lange drücken zum Wiederholen oder Löschen.",
+"Maybe sent": "Vielleicht gesendet",
+"Message not sent": "Nachricht nicht gesendet"
 }

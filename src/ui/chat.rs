@@ -17,6 +17,7 @@ use crate::i18n::{f, plural, t};
 use crate::session;
 use crate::store::{self, perm};
 use crate::ui::draft::{self, Attach, Draft};
+use crate::ui::unsent::{self, State, Unsent};
 use crate::ui::message::{self, Host};
 use crate::ui::widgets::*;
 use crate::ui::window::Window;
@@ -30,8 +31,8 @@ pub struct Chat {
     list: gtk::Box,
     scroll: gtk::ScrolledWindow,
     msgs: RefCell<Vec<Message>>,
-    /// Messages sent but not confirmed yet (nonce → message).
-    pending: RefCell<Vec<(String, Message)>>,
+    /// The rows of messages the server hasn't confirmed ([unsent]), at the end.
+    waiting: RefCell<Vec<gtk::Widget>>,
     rows: RefCell<HashMap<String, gtk::Widget>>,
     loading: Cell<bool>,
     /// Counts the times other messages were put on the page: an answer asked for before that is dropped.
@@ -74,9 +75,15 @@ struct Composer {
     last_typing: Cell<i64>,
 }
 
-/// What we called a message of our own when it was sent.
-fn nonce_of(m: &Message) -> Option<String> {
-    m.nonce.as_ref().and_then(|n| n.as_str().map(str::to_string).or(n.as_i64().map(|i| i.to_string())))
+/// What a message of ours is called until the server has it.
+fn new_nonce() -> String {
+    format!("{}", (crate::data::now() as u64) << 22 | (rand::random::<u32>() as u64 & 0x3FFFFF))
+}
+
+/// The pages of [channel] that are open.
+fn open_on(channel: &str) -> Vec<Rc<Chat>> {
+    let open = |c: &Rc<Chat>| c.channel_id == channel && !c.composer.borrow().as_ref().is_some_and(|c| c.closed.get());
+    OPEN.with(|o| o.borrow().iter().filter_map(|w| w.upgrade()).filter(open).collect())
 }
 
 fn text_of(b: &gtk::TextBuffer) -> String {
@@ -125,7 +132,11 @@ impl Host for ChatHost {
         react(&self.0.win, &msg.channel_id, &msg.id, emoji, add);
     }
     fn menu(&self, anchor: &gtk::Widget, msg: &Message) {
-        self.0.clone().message_menu(anchor, msg);
+        match unsent::state(&session::me(), &self.0.channel_id, &msg.id) {
+            Some(State::Sending) => {}
+            Some(s) => self.0.unsent_menu(anchor, &msg.id, s),
+            None => self.0.clone().message_menu(anchor, msg),
+        }
     }
     fn pick_reaction(&self, anchor: &gtk::Widget, msg: &Message) {
         let (w, m) = (self.0.win.clone(), msg.clone());
@@ -271,7 +282,7 @@ fn page(win: &Window, ch: Channel, reply: bool) -> adw::NavigationPage {
         list,
         scroll: scroll.clone(),
         msgs: RefCell::new(vec![]),
-        pending: RefCell::new(vec![]),
+        waiting: RefCell::new(vec![]),
         rows: RefCell::new(HashMap::new()),
         loading: Cell::new(false),
         turn: Cell::new(0),
@@ -526,6 +537,8 @@ impl Chat {
 
     /// Adds messages that aren't there yet, in order.
     fn merge(&self, more: Vec<Message>) {
+        // Our own among them: those that waited here did arrive.
+        unsent::seen_in(&session::me(), &self.channel_id, &more);
         let mut msgs = self.msgs.borrow_mut();
         for m in more {
             if !msgs.iter().any(|x| x.id == m.id) {
@@ -533,8 +546,6 @@ impl Chat {
             }
         }
         msgs.sort_by(|a, b| (a.id.len(), &a.id).cmp(&(b.id.len(), &b.id)));
-        // Our own among them: the local copy goes.
-        self.pending.borrow_mut().retain(|(k, _)| !msgs.iter().any(|m| nonce_of(m).as_ref() == Some(k)));
     }
 
     fn next_turn(&self) -> u32 {
@@ -747,7 +758,17 @@ impl Chat {
         p.author.id == m.author.id && !p.is_system() && !m.is_system() && m.kind != mtype::REPLY && (m.ms() - p.ms()) < 7 * 60 * 1000 && crate::ui::util::same_day(p.ms() / 1000, m.ms() / 1000) && p.webhook_id == m.webhook_id
     }
 
+    /// Before [w] goes: the focus in it (a reaction that was tapped) goes to nobody. Else GTK looks for the next one from
+    /// the top, and the chat jumps to an old message with a link.
+    fn let_focus_go(&self, w: &gtk::Widget) {
+        let win = self.win.widget();
+        if gtk::prelude::GtkWindowExt::focus(win).is_some_and(|f| f.is_ancestor(w)) {
+            gtk::prelude::GtkWindowExt::set_focus(win, gtk::Widget::NONE);
+        }
+    }
+
     fn render_all(self: Rc<Self>) {
+        self.let_focus_go(self.list.upcast_ref());
         clear(&self.list);
         self.rows.borrow_mut().clear();
         let host = self.host();
@@ -773,17 +794,33 @@ impl Chat {
                     first = true;
                 }
             }
-            let w = message::row(&host, m, first, false);
+            let w = message::row(&host, m, first, None);
             self.rows.borrow_mut().insert(m.id.clone(), w.clone());
             self.list.append(&w);
             prev = Some(m);
         }
-        for (_, m) in self.pending.borrow().iter() {
-            let w = message::row(&host, m, !Self::grouped(prev, m), true);
-            self.list.append(&w);
-        }
-        if msgs.is_empty() && self.pending.borrow().is_empty() && !self.at_start.get() {
+        self.waiting.borrow_mut().clear();
+        self.draw_waiting();
+        if msgs.is_empty() && self.waiting.borrow().is_empty() && !self.at_start.get() {
             self.list.append(&message_view("fluxctrl-chat-symbolic", t("No messages yet"), Some(t("Say hello!")), None));
+        }
+    }
+
+    /// What the server hasn't confirmed, under the newest messages.
+    fn draw_waiting(self: &Rc<Self>) {
+        for w in self.waiting.take() {
+            self.let_focus_go(&w);
+            self.list.remove(&w);
+        }
+        // (Not under old messages.)
+        if self.gap_after.get() {
+            return;
+        }
+        let host = self.host();
+        for (m, s) in unsent::list(&session::me(), &self.channel_id) {
+            let w = message::row(&host, &m, true, Some(&s));
+            self.list.append(&w);
+            self.waiting.borrow_mut().push(w);
         }
     }
 
@@ -793,7 +830,8 @@ impl Chat {
         let Some(i) = msgs.iter().position(|m| m.id == id) else { return };
         let prev = if i > 0 { msgs.get(i - 1) } else { None };
         let first = !Self::grouped(prev, &msgs[i]) || old.has_css_class("first");
-        let w = message::row(&self.host(), &msgs[i], first, false);
+        let w = message::row(&self.host(), &msgs[i], first, None);
+        self.let_focus_go(&old);
         self.list.insert_child_after(&w, Some(&old));
         self.list.remove(&old);
         self.rows.borrow_mut().insert(id.to_string(), w);
@@ -804,15 +842,7 @@ impl Chat {
             "MESSAGE_CREATE" => {
                 let Ok(m) = serde_json::from_value::<Message>(d.clone()) else { return };
                 // Our own message coming back: the local copy goes.
-                let had_pending = match nonce_of(&m) {
-                    Some(n) => {
-                        let mut p = self.pending.borrow_mut();
-                        let before = p.len();
-                        p.retain(|(k, _)| *k != n);
-                        p.len() != before
-                    }
-                    None => false,
-                };
+                let had_pending = unsent::nonce_of(&m).is_some_and(|n| unsent::came(&session::me(), &self.channel_id, &n, &m.id));
                 // (Looking at old messages, or there already.)
                 if self.gap_after.get() || self.msgs.borrow().iter().any(|x| x.id == m.id) {
                     if had_pending {
@@ -823,7 +853,7 @@ impl Chat {
                 let at_bottom = self.is_at_bottom();
                 let prev = self.msgs.borrow().last().cloned();
                 self.msgs.borrow_mut().push(m.clone());
-                if had_pending || !self.pending.borrow().is_empty() {
+                if had_pending {
                     self.clone().render_all();
                 } else {
                     if prev.as_ref().is_none_or(|p| !crate::ui::util::same_day(p.ms() / 1000, m.ms() / 1000)) {
@@ -833,9 +863,12 @@ impl Chat {
                     if prev.is_none() {
                         self.clone().render_all();
                     } else {
-                        let w = message::row(&self.host(), &m, !Self::grouped(prev.as_ref(), &m), false);
+                        let w = message::row(&self.host(), &m, !Self::grouped(prev.as_ref(), &m), None);
                         self.rows.borrow_mut().insert(m.id.clone(), w.clone());
                         self.list.append(&w);
+                        if !self.waiting.borrow().is_empty() {
+                            self.draw_waiting();
+                        }
                     }
                 }
                 if at_bottom || m.author.id == session::me() {
@@ -1363,19 +1396,6 @@ impl Chat {
         }
     }
 
-    /// A message that wasn't sent comes back, in front of what was written since.
-    fn give_back(self: &Rc<Self>, c: &Rc<Composer>, d: Draft) {
-        if c.closed.get() {
-            draft::leave(&c.account, &self.channel_id, draft::Left { draft: d, editing: None });
-        } else if c.editing.borrow().is_some() {
-            let since = c.aside.take();
-            c.aside.replace(d.then(since));
-        } else {
-            let since = c.draft(&c.view.buffer());
-            self.show(c, d.then(since));
-        }
-    }
-
     fn start_reply(self: &Rc<Self>, m: &Message) {
         let Some(c) = self.composer.borrow().clone() else { return };
         if c.editing.take().is_some() {
@@ -1578,85 +1598,191 @@ impl Chat {
             return;
         }
         // Slow mode: not yet (your text and files stay where they are).
-        let slow = store::with(|s| match s.channel(&self.channel_id) {
-            Some(ch) if ch.rate_limit_per_user > 0 && !s.can(&self.channel_id, perm::MANAGE_MESSAGES) && !s.can(&self.channel_id, perm::BYPASS_SLOWMODE) => ch.rate_limit_per_user,
-            _ => 0,
-        });
-        if slow > 0 {
-            let now = glib::real_time() / 1000;
-            let until = COOLDOWN.with(|c| c.borrow().get(&self.channel_id).copied()).unwrap_or(0);
-            if now < until {
-                self.win.toast(&f("Slow mode: wait {n} s", &[("n", &((until - now) / 1000 + 1))]));
-                c.files.replace(files);
-                return;
-            }
-            COOLDOWN.with(|c| c.borrow_mut().insert(self.channel_id.clone(), now + slow * 1000));
+        let slow = self.slow_mode();
+        if self.must_wait(slow) {
+            c.files.replace(files);
+            return;
         }
-        let nonce = format!("{}", (crate::data::now() as u64) << 22 | (rand::random::<u32>() as u64 & 0x3FFFFF));
-        let mut body = json!({"content": text, "nonce": nonce});
         let reply = c.reply.borrow_mut().take();
-        let again = Draft { text: raw, reply: reply.clone(), quiet_reply: !c.reply_ping.get(), files: files.clone() };
-        if let Some(r) = &reply {
-            body["message_reference"] = json!({"message_id": r.id, "channel_id": r.channel_id});
-            if !c.reply_ping.get() {
-                body["allowed_mentions"] = json!({"parse": ["users", "roles", "everyone"], "replied_user": false});
-            }
-        }
+        let again = Draft { text: text.clone(), reply: reply.clone(), quiet_reply: !c.reply_ping.get(), files };
         c.bar.set_visible(false);
         b.set_text("");
         self.draw_files(&c);
         // The local copy until the server confirms.
-        let me_user = store::with(|s| s.me.clone());
-        let local = Message {
+        let nonce = new_nonce();
+        let shown = Message {
             id: nonce.clone(),
             channel_id: self.channel_id.clone(),
-            author: me_user,
+            author: store::with(|s| s.me.clone()),
             kind: if reply.is_some() { mtype::REPLY } else { mtype::DEFAULT },
-            content: text.clone(),
+            content: text,
             timestamp: glib::DateTime::now_utc().ok().and_then(|d| d.format_iso8601().ok()).map(|s| s.to_string()).unwrap_or_default(),
+            message_reference: reply.as_ref().map(|r| crate::api::types::MessageReference { message_id: Some(r.id.clone()), ..Default::default() }),
             referenced_message: reply.map(Box::new),
-            attachments: files.iter().enumerate().map(|(i, a)| crate::api::types::Attachment { id: i.to_string(), filename: a.name.clone(), content_type: Some(a.mime.clone()), size: a.bytes.len() as u64, url: Some(String::new()), expired: true, ..Default::default() }).collect(),
+            attachments: again.files.iter().enumerate().map(|(i, a)| crate::api::types::Attachment { id: i.to_string(), filename: a.sent_name(), content_type: Some(a.mime.clone()), size: a.bytes.len() as u64, url: Some(String::new()), ..Default::default() }).collect(),
             ..Default::default()
         };
+        let after = self.msgs.borrow().last().map(|m| m.id.clone());
+        unsent::add(&c.account, &self.channel_id, Unsent { shown, draft: again, state: State::Sending, after, at_ms: glib::real_time() / 1000 });
         // Looking at old messages: back to the latest, where this one goes.
         if self.gap_after.get() {
             self.clone().to_latest();
         }
-        self.pending.borrow_mut().push((nonce.clone(), local));
         self.clone().render_all();
         self.clone().scroll_to_bottom();
-        let path = format!("/channels/{}/messages", self.channel_id);
-        let me = self.clone();
+        self.post(&c.account, nonce, slow, false);
+    }
+
+    /// Seconds between your messages here; 0: no slow mode (or not for you).
+    fn slow_mode(&self) -> i64 {
+        store::with(|s| match s.channel(&self.channel_id) {
+            Some(ch) if ch.rate_limit_per_user > 0 && !s.can(&self.channel_id, perm::MANAGE_MESSAGES) && !s.can(&self.channel_id, perm::BYPASS_SLOWMODE) => ch.rate_limit_per_user,
+            _ => 0,
+        })
+    }
+
+    /// Slow mode says not yet (in a toast); else its time starts now.
+    fn must_wait(&self, slow: i64) -> bool {
+        if slow <= 0 {
+            return false;
+        }
+        let now = glib::real_time() / 1000;
+        let until = COOLDOWN.with(|c| c.borrow().get(&self.channel_id).copied()).unwrap_or(0);
+        if now < until {
+            self.win.toast(&f("Slow mode: wait {n} s", &[("n", &((until - now) / 1000 + 1))]));
+            return true;
+        }
+        COOLDOWN.with(|c| c.borrow_mut().insert(self.channel_id.clone(), now + slow * 1000));
+        false
+    }
+
+    /// Sends what waits under [nonce] ([unsent]). [look]: it may be on the server already, so its newest messages are
+    /// asked for first.
+    fn post(self: &Rc<Self>, account: &str, nonce: String, slow: i64, look: bool) {
+        let (win, channel, account) = (self.win.clone(), self.channel_id.clone(), account.to_string());
+        let path = format!("/channels/{channel}/messages");
         crate::rt::spawn_local(async move {
-            let r = if files.is_empty() {
+            if look {
+                let p = format!("{path}?limit={PAGE}");
+                let found = match session::call(move |a| async move { a.get::<Vec<Message>>(&p).await }).await {
+                    Ok(newest) => {
+                        unsent::seen_in(&account, &channel, &newest);
+                        for c in open_on(&channel).into_iter().filter(|c| !c.gap_after.get() && !c.loading.get()) {
+                            c.merge(newest.clone());
+                        }
+                        unsent::state(&account, &channel, &nonce).is_none()
+                    }
+                    // Still unknown.
+                    Err(e) => {
+                        unsent::failed(&account, &channel, &nonce, State::Maybe);
+                        win.toast(&e.text());
+                        true
+                    }
+                };
+                if found {
+                    open_on(&channel).into_iter().for_each(|c| c.render_all());
+                    return;
+                }
+            }
+            let Some(d) = unsent::draft(&account, &channel, &nonce) else { return };
+            let mut body = json!({"content": d.text, "nonce": nonce});
+            if let Some(r) = &d.reply {
+                body["message_reference"] = json!({"message_id": r.id, "channel_id": r.channel_id});
+                if d.quiet_reply {
+                    body["allowed_mentions"] = json!({"parse": ["users", "roles", "everyone"], "replied_user": false});
+                }
+            }
+            let r = if d.files.is_empty() {
                 session::call(move |a| async move { a.post(&path, &body).await }).await
             } else {
-                let mut payload = body;
-                let files: Vec<(String, String, Vec<u8>)> = files.into_iter().map(|a| (a.sent_name(), a.mime, a.bytes)).collect();
-                payload["attachments"] = json!(files.iter().enumerate().map(|(i, (n, _, _))| json!({"id": i, "filename": n})).collect::<Vec<_>>());
-                session::call(move |a| async move { a.request(reqwest::Method::POST, &path, crate::api::Body::Multipart(payload, files), &[]).await }).await
+                let files: Vec<(String, String, Vec<u8>)> = d.files.into_iter().map(|a| (a.sent_name(), a.mime, a.bytes)).collect();
+                body["attachments"] = json!(files.iter().enumerate().map(|(i, (n, _, _))| json!({"id": i, "filename": n})).collect::<Vec<_>>());
+                session::call(move |a| async move { a.request(reqwest::Method::POST, &path, crate::api::Body::Multipart(body, files), &[]).await }).await
             };
             match r {
                 Ok(v) => {
                     // Usually the Gateway's copy arrived first; if not, this is it.
-                    if let Ok(m) = serde_json::from_value::<Message>(v) {
-                        let mut d = serde_json::to_value(&m).unwrap_or(Value::Null);
+                    let m = serde_json::from_value::<Message>(v).ok();
+                    if let Some(m) = &m {
+                        let mut d = serde_json::to_value(m).unwrap_or(Value::Null);
                         d["nonce"] = json!(nonce);
-                        me.on_event("MESSAGE_CREATE", &d);
+                        open_on(&channel).into_iter().for_each(|c| c.on_event("MESSAGE_CREATE", &d));
+                    }
+                    if unsent::came(&account, &channel, &nonce, m.as_ref().map_or("", |m| m.id.as_str())) {
+                        open_on(&channel).into_iter().for_each(|c| c.draw_waiting());
                     }
                 }
                 Err(e) => {
+                    let state = State::of(&e);
                     // It wasn't sent: slow mode doesn't count it.
-                    if slow > 0 {
-                        COOLDOWN.with(|c| c.borrow_mut().remove(&me.channel_id));
+                    if slow > 0 && state != State::Maybe {
+                        COOLDOWN.with(|c| c.borrow_mut().remove(&channel));
                     }
-                    me.pending.borrow_mut().retain(|(k, _)| *k != nonce);
-                    me.clone().render_all();
-                    me.win.toast(&e.text());
-                    me.give_back(&c, again);
+                    if !unsent::failed(&account, &channel, &nonce, state) {
+                        return;
+                    }
+                    // It stays in the chat, marked. Elsewhere by now: said there.
+                    let open = open_on(&channel);
+                    if open.is_empty() {
+                        win.toast(&e.text());
+                    }
+                    for c in open {
+                        let at_bottom = c.is_at_bottom();
+                        c.draw_waiting();
+                        if at_bottom {
+                            c.scroll_to_bottom();
+                        }
+                    }
                 }
             }
         });
+    }
+
+    /// A long press on a message that didn't go: retry or delete. What is being typed stays as it is.
+    fn unsent_menu(self: &Rc<Self>, anchor: &gtk::Widget, nonce: &str, state: State) {
+        let pop = gtk::Popover::builder().has_arrow(false).css_classes(["ctrl-menu"]).build();
+        crate::ui::chats::note_menu(&pop);
+        let col = vbox(0);
+        col.append(&gtk::Label::builder().label(if state == State::Maybe { t("Maybe sent") } else { t("Message not sent") }).xalign(0.0).wrap(true).margin_start(12).margin_end(12).margin_top(6).margin_bottom(6).css_classes(["dim-label"]).build());
+        for (text, icon_name, retry) in [(t("Try again"), "view-refresh-symbolic", true), (t("Delete"), "user-trash-symbolic", false)] {
+            let content = hbox(12);
+            content.append(&gtk::Image::from_icon_name(icon_name));
+            content.append(&gtk::Label::builder().label(text).xalign(0.0).hexpand(true).build());
+            let b = gtk::Button::builder().child(&content).css_classes(["flat", "menu-entry"]).build();
+            if !retry {
+                b.add_css_class("danger");
+            }
+            let (me, p, nonce) = (self.clone(), pop.clone(), nonce.to_string());
+            b.connect_clicked(move |_| {
+                p.popdown();
+                if retry {
+                    me.try_again(&nonce);
+                } else {
+                    unsent::delete(&session::me(), &me.channel_id, &nonce);
+                    me.clone().render_all();
+                }
+            });
+            col.append(&b);
+        }
+        crate::ui::menus::fill(&pop, &col);
+        pop.set_parent(anchor);
+        pop.connect_closed(|p| {
+            let p = p.clone();
+            glib::idle_add_local_once(move || p.unparent());
+        });
+        pop.popup();
+    }
+
+    /// As it was, with its reply and files.
+    fn try_again(self: &Rc<Self>, nonce: &str) {
+        let (account, slow) = (session::me(), self.slow_mode());
+        if !matches!(unsent::state(&account, &self.channel_id, nonce), Some(State::Refused(_) | State::Maybe)) || self.must_wait(slow) {
+            return;
+        }
+        let Some((nonce, was)) = unsent::again(&account, &self.channel_id, nonce, new_nonce()) else { return };
+        self.draw_waiting();
+        self.clone().scroll_to_bottom();
+        self.post(&account, nonce, slow, was == State::Maybe);
     }
 
     // ---------------------------------------------------------------- autocomplete
