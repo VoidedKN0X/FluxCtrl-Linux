@@ -101,24 +101,31 @@ pub fn text_label(host: &Rc<dyn Host>, m: &Message, reveal: bool) -> gtk::Label 
         l.add_css_class("jumbo");
     }
     let (h, msg) = (host.clone(), m.clone());
-    l.connect_activate_link(move |lbl, uri| {
-        if let Some(_n) = uri.strip_prefix("spoiler:") {
-            let g = h.guild();
-            let mut ctx = markdown::Ctx::new(g.as_deref(), true);
-            // (Not from here: new text ends the label's own gestures, and one of them may still be at work.)
-            let (lbl, markup) = (lbl.downgrade(), markdown::to_markup(&msg.content, &mut ctx));
-            glib::idle_add_local_once(move || {
-                if let Some(lbl) = lbl.upgrade() {
-                    lbl.set_markup(&markup);
-                }
-            });
-            return glib::Propagation::Stop;
-        }
+    opens(&l, &m.content, g, move |uri| {
         h.open_link(uri, &msg);
         glib::Propagation::Stop
     });
-    links::free(&l);
     l
+}
+
+/// The links of a text with markdown: a tap on a hidden part shows [text] whole, the rest goes to [open].
+pub fn opens(l: &gtk::Label, text: &str, guild: Option<String>, open: impl Fn(&str) -> glib::Propagation + 'static) {
+    let text = text.to_string();
+    l.connect_activate_link(move |lbl, uri| {
+        if !uri.starts_with("spoiler:") {
+            return open(uri);
+        }
+        let mut ctx = markdown::Ctx::new(guild.as_deref(), true);
+        // (Not from here: new text ends the label's own gestures, and one of them may still be at work.)
+        let (lbl, markup) = (lbl.downgrade(), markdown::to_markup(&text, &mut ctx));
+        glib::idle_add_local_once(move || {
+            if let Some(lbl) = lbl.upgrade() {
+                lbl.set_markup(&markup);
+            }
+        });
+        glib::Propagation::Stop
+    });
+    links::free(l);
 }
 
 fn attachment_widget(host: &Rc<dyn Host>, m: &Message, a: &Attachment) -> gtk::Widget {
@@ -226,11 +233,10 @@ fn embed_widget(host: &Rc<dyn Host>, m: &Message, e: &Embed) -> Option<gtk::Widg
         let l = gtk::Label::builder().xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(8).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["embed-text"]).build();
         l.set_markup(&markdown::to_markup(d, &mut ctx));
         let (h, msg) = (host.clone(), m.clone());
-        l.connect_activate_link(move |_, uri| {
+        opens(&l, d, g.clone(), move |uri| {
             h.open_link(uri, &msg);
             glib::Propagation::Stop
         });
-        links::free(&l);
         card.append(&l);
     }
     for fld in e.fields.iter().take(10) {
@@ -238,8 +244,13 @@ fn embed_widget(host: &Rc<dyn Host>, m: &Message, e: &Embed) -> Option<gtk::Widg
         v.append(&gtk::Label::builder().label(fld.name.clone().unwrap_or_default()).xalign(0.0).wrap(true).css_classes(["embed-field-name"]).build());
         let mut ctx = markdown::Ctx::new(g.as_deref(), false);
         let l = gtk::Label::builder().xalign(0.0).wrap(true).css_classes(["embed-text"]).build();
-        l.set_markup(&markdown::to_markup(fld.value.as_deref().unwrap_or_default(), &mut ctx));
-        links::free(&l);
+        let text = fld.value.as_deref().unwrap_or_default();
+        l.set_markup(&markdown::to_markup(text, &mut ctx));
+        let (h, msg) = (host.clone(), m.clone());
+        opens(&l, text, g.clone(), move |uri| {
+            h.open_link(uri, &msg);
+            glib::Propagation::Stop
+        });
         v.append(&l);
         card.append(&v);
     }

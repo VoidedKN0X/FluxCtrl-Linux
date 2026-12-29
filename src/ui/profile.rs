@@ -199,7 +199,15 @@ pub fn show(win: &Window, user_id: &str, guild_id: Option<&str>) {
             let mut ctx = crate::ui::markdown::Ctx::new(gid.as_deref(), false);
             let l = gtk::Label::builder().wrap(true).xalign(0.0).margin_start(16).margin_end(16).margin_top(12).margin_bottom(12).build();
             l.set_markup(&crate::ui::markdown::to_markup(&bio, &mut ctx));
-            crate::ui::links::free(&l);
+            let (w, g2, d) = (w.clone(), gid.clone(), dw.clone());
+            crate::ui::message::opens(&l, &bio, gid.clone(), move |uri| {
+                // (A channel opens in the window, below this sheet.)
+                if let (true, Some(d)) = (uri.starts_with("channel:"), d.upgrade()) {
+                    d.close();
+                }
+                crate::ui::chat::open_link(&w, g2.as_deref(), uri);
+                glib::Propagation::Stop
+            });
             let card = gtk::Box::builder().css_classes(["card"]).build();
             card.append(&l);
             g.add(&card);

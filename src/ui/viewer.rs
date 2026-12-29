@@ -97,6 +97,12 @@ pub fn open_items(win: &Window, items: Vec<Item>, start: usize) {
     let tv = adw::ToolbarView::new();
     tv.add_top_bar(&bar.hb);
     tv.set_content(Some(&car));
+    let c = car.downgrade();
+    crate::ui::pinch::edge(&tv, move |on| {
+        if let Some(c) = c.upgrade() {
+            c.set_interactive(on && !c.has_css_class("zoomed"));
+        }
+    });
     let page = adw::NavigationPage::builder().title(&title).child(&tv).build();
     win.push(&page);
 }
@@ -140,6 +146,7 @@ fn picture(url: &str, car: glib::WeakRef<adw::Carousel>) -> gtk::Widget {
             // Zoomed in, a finger moves the picture instead of going to the next one.
             if let Some(c) = car.upgrade() {
                 c.set_interactive(z <= 1.01);
+                if z <= 1.01 { c.remove_css_class("zoomed") } else { c.add_css_class("zoomed") }
             }
             if z <= 1.01 {
                 pic.set_size_request(-1, -1);
@@ -164,7 +171,8 @@ fn picture(url: &str, car: glib::WeakRef<adw::Carousel>) -> gtk::Widget {
         let (x, y) = g.bounding_box_center().unwrap_or_default();
         a2(st.get() * s, x, y);
     });
-    sc.add_controller(pinch);
+    sc.add_controller(pinch.clone());
+    crate::ui::pinch::in_scroller(&sc, &pinch);
     let dbl = gtk::GestureClick::new();
     let (z3, a3) = (zoom.clone(), apply.clone());
     dbl.connect_pressed(move |_, n, x, y| {

@@ -113,17 +113,7 @@ impl Host for ChatHost {
         self.0.guild_id.clone()
     }
     fn open_link(&self, uri: &str, _msg: &Message) {
-        let c = &self.0;
-        if let Some(id) = uri.strip_prefix("user:") {
-            crate::ui::profile::show(&c.win, id, c.guild_id.as_deref());
-        } else if let Some(id) = uri.strip_prefix("channel:") {
-            open(&c.win, id, false);
-        } else if uri.starts_with("role:") {
-        } else if let Some(code) = invite_in(uri) {
-            crate::ui::guilds::invite(&c.win, &code);
-        } else if uri.starts_with("https://") || uri.starts_with("http://") {
-            open_uri(c.win.widget(), uri);
-        }
+        open_link(&self.0.win, self.0.guild_id.as_deref(), uri);
     }
     fn jump_to(&self, message_id: &str) {
         self.0.clone().jump_to(message_id);
@@ -176,6 +166,20 @@ fn invite_in(uri: &str) -> Option<String> {
     let base = session::api()?.instance.invite.clone();
     let rest = uri.strip_prefix(&format!("{base}/"))?;
     (!rest.is_empty() && !rest.contains('/')).then(|| rest.to_string())
+}
+
+/// Opens a link of a text with markdown: someone's profile, a channel, an invite or a web page.
+pub fn open_link(win: &Window, guild: Option<&str>, uri: &str) {
+    if let Some(id) = uri.strip_prefix("user:") {
+        crate::ui::profile::show(win, id, guild);
+    } else if let Some(id) = uri.strip_prefix("channel:") {
+        open(win, id, false);
+    } else if uri.starts_with("role:") {
+    } else if let Some(code) = invite_in(uri) {
+        crate::ui::guilds::invite(win, &code);
+    } else if uri.starts_with("https://") || uri.starts_with("http://") {
+        open_uri(win.widget(), uri);
+    }
 }
 
 pub fn react(win: &Window, channel_id: &str, message_id: &str, e: &Emoji, add: bool) {
