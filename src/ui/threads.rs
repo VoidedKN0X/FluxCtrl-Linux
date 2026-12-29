@@ -224,6 +224,7 @@ fn new_post(win: &Window, forum_id: &str) {
     let title = gtk::Entry::builder().placeholder_text(t("Title")).build();
     let text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).height_request(120).css_classes(["text-area"]).top_margin(10).bottom_margin(10).left_margin(12).right_margin(12).build();
     let hint = gtk::Label::builder().label(t("Message")).css_classes(["dim-label"]).halign(gtk::Align::Start).valign(gtk::Align::Start).margin_top(10).margin_start(12).can_target(false).build();
+    crate::ui::util::follows_cursor(&text);
     let area = gtk::Overlay::builder().child(&text).build();
     area.add_overlay(&hint);
     b.append(&title);

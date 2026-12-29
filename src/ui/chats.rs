@@ -285,7 +285,7 @@ pub fn menu(anchor: &impl IsA<gtk::Widget>, items: Vec<(String, &'static str, bo
         });
         col.append(&b);
     }
-    pop.set_child(Some(&col));
+    crate::ui::menus::fill(&pop, &col);
     pop.set_parent(anchor);
     pop.connect_closed(|p| {
         let p = p.clone();
