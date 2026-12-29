@@ -8,9 +8,9 @@ use gtk::{glib, pango};
 
 const OURS: &str = "links";
 
-/// To be called once per label, after its first text.
+/// To be called after a label got its text. Again after a later one does no harm, and is needed when the first had no link.
 pub fn free(l: &gtk::Label) {
-    if !l.label().contains("<a ") {
+    if !l.label().contains("<a ") || clicks(l).iter().any(ours) {
         return;
     }
     hush(l);
@@ -37,11 +37,17 @@ fn label(g: &gtk::GestureClick) -> Option<gtk::Label> {
 
 /// Switches GtkLabel's own click off; it makes a new one with every new text.
 fn hush(l: &gtk::Label) {
-    for c in l.observe_controllers().iter::<glib::Object>().flatten() {
-        if let Some(c) = c.downcast_ref::<gtk::GestureClick>().filter(|c| c.name().as_deref() != Some(OURS)) {
-            c.set_propagation_phase(gtk::PropagationPhase::None);
-        }
+    for c in clicks(l).iter().filter(|c| !ours(c)) {
+        c.set_propagation_phase(gtk::PropagationPhase::None);
     }
+}
+
+fn clicks(l: &gtk::Label) -> Vec<gtk::GestureClick> {
+    l.observe_controllers().iter::<glib::Object>().flatten().filter_map(|c| c.downcast().ok()).collect()
+}
+
+fn ours(c: &gtk::GestureClick) -> bool {
+    c.name().as_deref() == Some(OURS)
 }
 
 /// The link at a place in the label.
