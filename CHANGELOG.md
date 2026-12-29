@@ -4,6 +4,16 @@ What changed in each release of FluxCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.FluxCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.23 (2026-12-30)
+
+a poll, a preview or a name with a very long word or link no longer makes a chat wider than the screen, so the send button stays in reach.
+
+**Changed:** "Forgot PIN?" on the lock screen asks for your phone's password before it signs you out and deletes anything. A wrong password, or closing the question, deletes nothing.
+
+**Fixed:** when the server can't be reached from the start, Chats and Communities say so instead of staying empty. With a keyboard, Enter on the PIN page always gives the PIN. With large text, titles and headings go over two lines.
+
+Checked on a PC with the phone's system: a chat with a poll, a preview, a link of 300 letters and a long file name, at normal and large text, upright, on its side and at the height that the keyboard leaves; "Forgot PIN?" with a wrong and a closed question, with a fingerprint during the question, and with two taps at once (nothing was deleted each time), and confirmed (the sign-in was gone); 200 starts one after another, half of them with the app lock on. On a Fairphone 6: updated over 1.0.22 with an app PIN, the same chat with messages sent, a server that was away and came back, and "Forgot PIN?" refused and confirmed with a stand-in for the phone's question. Not tried: a real Fluxer server, the phone's own password question with a real password, and a real finger on the screen.
+
 ## v1.0.22 (2026-12-29)
 
 Hidden text (spoilers) in a link preview and in "About me" can now be shown with a tap, and people, channels and web links in "About me" open. In the picture viewer, making a picture smaller also works when the second finger comes later, and a swipe from the left edge closes it.
