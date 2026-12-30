@@ -91,6 +91,14 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.26" date="2026-12-30">
+      <description>
+        <p>With very large text a menu could be wider than the screen, so that part of its lines was missing. Long lines now wrap.</p>
+        <p>A big photo you attach no longer holds up the page while its small picture is made.</p>
+        <p>Signing out at the very moment a sign-in is being saved now waits for it, so nothing of it is left behind.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/FluxCtrl-Linux/releases/tag/v1.0.26</url>
+    </release>
     <release version="1.0.25" date="2026-12-30">
       <description>
         <p>While the phone's keyring is still being asked for your sign-in, FluxCtrl no longer shows the page to sign in for a moment.</p>

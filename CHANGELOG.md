@@ -4,6 +4,18 @@ What changed in each release of FluxCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.FluxCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.26 (2026-12-30)
+
+with very large text a menu could be wider than the screen, so that part of its lines was missing. Long lines now wrap.
+
+**Fixed:** a big photo you attach no longer holds up the page while its small picture is made.
+
+**Fixed:** signing out at the very moment a sign-in is being saved now waits for it, so nothing of it is left behind.
+
+**Better:** the page to make an account asks for a "Password" and says below it that it needs at least 8 characters; the words in empty text fields are shown whole at large text.
+
+Checked on a PC with the phone's system and made-up data: the pages in German and French with large text and long names; the app lock turned on and off with both keyring services; 400 starts one after another, half of them with the app lock on and half on one processor core. On a Fairphone 6: updated from the last version with an app PIN, a wrong and the right PIN, five starts. Not tried: a real finger on the screen.
+
 ## v1.0.25 (2026-12-30)
 
 while the phone's keyring is still being asked for your sign-in, FluxCtrl no longer shows the page to sign in for a moment.
