@@ -56,7 +56,8 @@ pub fn offline() -> bool {
 
 /// "Connecting…" next to the wordmark while the Gateway isn't connected.
 fn connection_chip() -> gtk::Label {
-    let l = gtk::Label::builder().css_classes(["chip", "muted"]).visible(false).valign(gtk::Align::Center).build();
+    // (Large text, long translations: ends in "…", or the whole page gets wider than the screen.)
+    let l = gtk::Label::builder().css_classes(["chip", "muted"]).ellipsize(gtk::pango::EllipsizeMode::End).visible(false).valign(gtk::Align::Center).build();
     let set = {
         let l = l.clone();
         move || {
@@ -69,6 +70,7 @@ fn connection_chip() -> gtk::Label {
                 _ => Some(t("Connecting…").to_string()),
             };
             l.set_visible(text.is_some());
+            l.set_tooltip_text(text.as_deref());
             l.set_label(&text.unwrap_or_default());
         }
     };

@@ -8,6 +8,7 @@ pub mod inview;
 pub mod menus;
 pub mod pinch;
 pub mod room;
+mod title_slot;
 pub mod unreadable;
 #[allow(dead_code)]
 pub mod blurbar;

@@ -173,11 +173,21 @@ async fn run(opts: Options, out: async_channel::Sender<Event>, mut rx: mpsc::Unb
         let ws = match res {
             Ok(Ok((ws, _))) => ws,
             _ => {
-                if wait(&out, &mut rx, backoff).await {
+                // (Asked for while this try was still going on: one more at once, however often it was asked.)
+                let asked = pending(&mut rx);
+                if asked.stop {
                     let _ = out.send(Event::State(State::Stopped)).await;
                     return;
                 }
-                backoff = (backoff * 2).min(60);
+                if asked.reconnect {
+                    backoff = 1;
+                    let _ = out.send(Event::State(State::Waiting(backoff))).await;
+                    continue;
+                }
+                if wait(&out, &mut rx, &mut backoff).await {
+                    let _ = out.send(Event::State(State::Stopped)).await;
+                    return;
+                }
                 continue;
             }
         };
@@ -200,27 +210,52 @@ async fn run(opts: Options, out: async_channel::Sender<Event>, mut rx: mpsc::Unb
                     backoff = 1;
                     continue;
                 }
-                if wait(&out, &mut rx, backoff).await {
+                if wait(&out, &mut rx, &mut backoff).await {
                     let _ = out.send(Event::State(State::Stopped)).await;
                     return;
                 }
-                backoff = (backoff * 2).min(60);
             }
         }
     }
 }
 
+/// What was asked for while a connection was being made.
+struct Pending {
+    stop: bool,
+    reconnect: bool,
+    sends: Vec<Value>,
+}
+
+fn pending(rx: &mut mpsc::UnboundedReceiver<Cmd>) -> Pending {
+    let mut p = Pending { stop: false, reconnect: false, sends: vec![] };
+    while let Ok(c) = rx.try_recv() {
+        match c {
+            Cmd::Stop => p.stop = true,
+            Cmd::Reconnect => p.reconnect = true,
+            Cmd::Send(v) => p.sends.push(v),
+        }
+    }
+    p
+}
+
 /// Waits before the next attempt; true when told to stop meanwhile. A Reconnect command cuts it short.
-async fn wait(out: &async_channel::Sender<Event>, rx: &mut mpsc::UnboundedReceiver<Cmd>, secs: u64) -> bool {
-    let _ = out.send(Event::State(State::Waiting(secs))).await;
-    let sleep = tokio::time::sleep(Duration::from_secs(secs));
+/// Each wait is twice as long as the one before, up to a minute; after a Reconnect it starts small again.
+async fn wait(out: &async_channel::Sender<Event>, rx: &mut mpsc::UnboundedReceiver<Cmd>, secs: &mut u64) -> bool {
+    let _ = out.send(Event::State(State::Waiting(*secs))).await;
+    let sleep = tokio::time::sleep(Duration::from_secs(*secs));
     tokio::pin!(sleep);
     loop {
         tokio::select! {
-            _ = &mut sleep => return false,
+            _ = &mut sleep => {
+                *secs = (*secs * 2).min(60);
+                return false;
+            }
             c = rx.recv() => match c {
                 None | Some(Cmd::Stop) => return true,
-                Some(Cmd::Reconnect) => return false,
+                Some(Cmd::Reconnect) => {
+                    *secs = 1;
+                    return false;
+                }
                 Some(Cmd::Send(_)) => {}
             }
         }
@@ -259,7 +294,14 @@ async fn socket(opts: &Options, ws: Socket, session: &Arc<Mutex<Session>>, out: 
     let mut beat = tokio::time::interval_at(tokio::time::Instant::now() + Duration::from_millis((interval as f64 * rand::random::<f64>()) as u64 + 500), Duration::from_millis(interval));
     let mut acked = true;
     let mut ready = false;
-    let mut queued: Vec<Value> = vec![];
+    // ("Try again" tapped while this connection was being made: it is here now, not one more.)
+    let asked = pending(rx);
+    if asked.stop {
+        let _ = sink.send(Ws::Close(Some(CloseFrame { code: CloseCode::Normal, reason: "bye".into() }))).await;
+        return End::Stop;
+    }
+    let mut queued: Vec<Value> = asked.sends;
+    queued.truncate(50);
     let _ = out.send(Event::State(State::Connected)).await;
     loop {
         tokio::select! {

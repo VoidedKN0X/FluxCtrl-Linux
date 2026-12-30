@@ -70,8 +70,9 @@ pub fn summary(m: &Message) -> String {
     String::new()
 }
 
+// (The phone's shell reads the file: never one that its reader could get stuck on.)
 fn icon_for(user_id: &str, avatar: Option<&str>) -> gio::Icon {
-    if let Some(path) = avatar.and_then(|h| crate::ui::images::cached_avatar_path(user_id, h)) {
+    if let Some(path) = avatar.and_then(|h| crate::ui::images::cached_avatar_path(user_id, h)).filter(|p| crate::picsize::file_opens(p, crate::picsize::SENT)) {
         return gio::FileIcon::new(&gio::File::for_path(path)).upcast();
     }
     gio::ThemedIcon::new(crate::app_icon()).upcast()

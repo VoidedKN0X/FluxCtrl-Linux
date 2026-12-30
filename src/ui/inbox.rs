@@ -20,10 +20,14 @@ fn load(win: &Window, list: &gtk::Box, saved: bool, turn: &Rc<Cell<u32>>) {
     turn.set(turn.get().wrapping_add(1));
     let (turn, asked) = (turn.clone(), turn.get());
     clear(list);
-    if session::current().is_none() || !store::with(|s| s.ready) {
+    if session::current().is_none() {
         return;
     }
-    list.append(&gtk::Spinner::builder().spinning(true).halign(gtk::Align::Center).margin_top(32).width_request(28).height_request(28).build());
+    if !store::with(|s| s.ready) {
+        list.append(&crate::ui::chats::not_ready());
+        return;
+    }
+    list.append(&adw::Spinner::builder().halign(gtk::Align::Center).margin_top(32).width_request(28).height_request(28).build());
     let (w, l) = (win.clone(), list.clone());
     crate::rt::spawn_local(async move {
         let path = if saved { "/users/@me/saved-messages?limit=50" } else { "/users/@me/mentions?limit=50" }.to_string();
@@ -81,6 +85,13 @@ pub fn view(win: &Window) -> gtk::Widget {
     let (r, l2) = (reload.clone(), loaded.clone());
     root.connect_map(move |_| {
         if !l2.replace(true) {
+            r();
+        }
+    });
+    // Nothing from the server yet and it can't be reached: said here too.
+    let (r, l2) = (reload.clone(), loaded.clone());
+    events::on(Kind::Connection, &col, move |_| {
+        if l2.get() && !store::with(|s| s.ready) && crate::ui::home::offline() {
             r();
         }
     });

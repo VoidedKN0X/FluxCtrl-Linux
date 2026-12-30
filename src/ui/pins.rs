@@ -12,7 +12,7 @@ use crate::ui::window::Window;
 
 pub fn page(win: &Window, channel_id: &str) -> adw::NavigationPage {
     let col = column();
-    col.append(&gtk::Spinner::builder().spinning(true).halign(gtk::Align::Center).margin_top(32).width_request(28).height_request(28).build());
+    col.append(&adw::Spinner::builder().halign(gtk::Align::Center).margin_top(32).width_request(28).height_request(28).build());
     let (w, c, id) = (win.clone(), col.clone(), channel_id.to_string());
     crate::rt::spawn_local(async move {
         let r = session::get(format!("/channels/{id}/messages/pins?limit=50")).await;

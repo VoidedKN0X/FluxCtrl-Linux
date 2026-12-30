@@ -112,7 +112,7 @@ async fn search(channel_id: String, archived: bool) -> Result<(Vec<Channel>, Vec
 
 fn fill_list(win: &Window, col: &gtk::Box, channel_id: &str, forum: bool) {
     clear(col);
-    col.append(&gtk::Spinner::builder().spinning(true).halign(gtk::Align::Center).margin_top(32).width_request(28).height_request(28).build());
+    col.append(&adw::Spinner::builder().halign(gtk::Align::Center).margin_top(32).width_request(28).height_request(28).build());
     let (w, c, id) = (win.clone(), col.clone(), channel_id.to_string());
     crate::rt::spawn_local(async move {
         let active = search(id.clone(), false).await;

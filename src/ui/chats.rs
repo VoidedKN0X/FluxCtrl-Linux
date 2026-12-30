@@ -338,11 +338,15 @@ thread_local! {
 /// What stands on a tab until the first list from the server is there: a spinner, or that the server can't be reached.
 pub fn not_ready() -> gtk::Widget {
     if crate::ui::home::offline() {
-        let v = message_view("network-offline-symbolic", t("Can't reach the server. Check your connection."), None, None);
+        let v = message_view("network-offline-symbolic", t("Can't reach the server. Check your connection."), None, Some((t("Try again"), Box::new(|| {
+            if let Some(gw) = crate::session::current().and_then(|s| s.gateway()) {
+                gw.reconnect();
+            }
+        }))));
         v.set_margin_top(48);
         return v.upcast();
     }
-    gtk::Spinner::builder().spinning(true).halign(gtk::Align::Center).margin_top(48).width_request(32).height_request(32).build().upcast()
+    adw::Spinner::builder().halign(gtk::Align::Center).margin_top(48).width_request(32).height_request(32).build().upcast()
 }
 
 /// The latest message of each conversation, once per connection.

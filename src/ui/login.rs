@@ -49,8 +49,8 @@ fn hero(title: &str, body: &str) -> gtk::Box {
     b
 }
 
-fn busy_button(text: &str) -> (gtk::Button, gtk::Spinner) {
-    let spin = gtk::Spinner::builder().visible(false).build();
+fn busy_button(text: &str) -> (gtk::Button, adw::Spinner) {
+    let spin = adw::Spinner::builder().visible(false).build();
     let l = gtk::Label::new(Some(text));
     let inner = hbox(8);
     inner.set_halign(gtk::Align::Center);
@@ -60,10 +60,9 @@ fn busy_button(text: &str) -> (gtk::Button, gtk::Spinner) {
     (b, spin)
 }
 
-fn set_busy(b: &gtk::Button, s: &gtk::Spinner, on: bool) {
+fn set_busy(b: &gtk::Button, s: &adw::Spinner, on: bool) {
     b.set_sensitive(!on);
     s.set_visible(on);
-    s.set_spinning(on);
 }
 
 fn error_label() -> gtk::Label {
@@ -373,6 +372,10 @@ fn register_page(win: &Window, inst: Rc<Instance>) -> adw::NavigationPage {
     g.add(&pass);
     g.add(&dob);
     col.append(&g);
+    // (At large text the fields cut their names, and with them what is asked for.)
+    if gtk::Settings::default().is_some_and(|s| s.gtk_xft_dpi() > 98304 * 5 / 4) {
+        col.append(&label(&format!("{}\n{}", t("Password (8 or more characters)"), t("Date of birth (YYYY-MM-DD)")), &["dim-label", "caption"]));
+    }
     let consent = gtk::CheckButton::builder().child(&gtk::Label::builder().label(t("I accept the server's terms of service and privacy policy")).wrap(true).xalign(0.0).build()).margin_top(8).build();
     col.append(&consent);
     let err = error_label();

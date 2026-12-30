@@ -105,6 +105,50 @@ fn row_icon(row: &adw::ActionRow, name: Option<&str>, class: Option<&str>) {
     }
 }
 
+/// At large text a long word of a row ("Zwischenablage") lost its last letter to the next line: it gets smaller letters
+/// instead, and breaks only when they'd be too small.
+fn whole_words(row: &impl IsA<gtk::Widget>) {
+    fn look(w: &gtk::Widget) {
+        if let Some(l) = w.downcast_ref::<gtk::Label>() {
+            let room = l.width();
+            if !(l.wraps() && room > 0 && l.wrap_mode() == gtk::pango::WrapMode::WordChar) {
+                return;
+            }
+            l.set_attributes(None);
+            l.set_wrap_mode(gtk::pango::WrapMode::Word);
+            let mut scale = 1.0;
+            for _ in 0..3 {
+                let word = l.measure(gtk::Orientation::Horizontal, -1).0;
+                if word <= room {
+                    break;
+                }
+                // (Not in one go: the space between the letters doesn't get smaller with them.)
+                scale = f64::max(scale * room as f64 / word as f64 * 0.98, 0.6);
+                let small = gtk::pango::AttrList::new();
+                small.insert(gtk::pango::AttrFloat::new_scale(scale));
+                l.set_attributes(Some(&small));
+            }
+            l.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+            return;
+        }
+        let mut c = w.first_child();
+        while let Some(x) = c {
+            look(&x);
+            c = x.next_sibling();
+        }
+    }
+    crate::ui::fit::when_sized(row, |r, _| {
+        // (On a page that was just opened the row has no width yet: one frame later.)
+        r.add_tick_callback(|r, _| {
+            if r.width() == 0 {
+                return gtk::glib::ControlFlow::Continue;
+            }
+            look(r.upcast_ref());
+            gtk::glib::ControlFlow::Break
+        });
+    });
+}
+
 /// A row: title, subtitle, optional icon; [on] makes it tappable (with a chevron when [chevron]).
 pub fn row(title: &str, subtitle: Option<&str>, icon_name: Option<&str>) -> adw::ActionRow {
     let r = adw::ActionRow::builder().title(glib::markup_escape_text(title)).use_markup(true).build();
@@ -114,6 +158,7 @@ pub fn row(title: &str, subtitle: Option<&str>, icon_name: Option<&str>) -> adw:
         r.set_subtitle_lines(0);
     }
     row_icon(&r, icon_name, None);
+    whole_words(&r);
     r
 }
 
@@ -143,6 +188,7 @@ pub fn switch_row(title: &str, subtitle: Option<&str>, icon_name: Option<&str>, 
     if let Some(n) = icon_name {
         r.add_prefix(&row_tile(n));
     }
+    whole_words(&r);
     r.connect_active_notify(move |r| {
         if r.widget_name() != "quiet" {
             // A light tick when flipped, like the system switches (islandToggle).
@@ -151,6 +197,67 @@ pub fn switch_row(title: &str, subtitle: Option<&str>, icon_name: Option<&str>, 
         }
     });
     r
+}
+
+/// Up to three lines at large text, two else, then "…". A word that alone is wider than the room gets smaller letters first,
+/// and breaks only when they'd be too small.
+fn fit_title(l: &gtk::Label, room: i32) {
+    use gtk::pango::{AttrFloat, AttrList, EllipsizeMode, WrapMode};
+    l.set_attributes(None);
+    if room <= 0 {
+        return;
+    }
+    l.set_lines(if gtk::Settings::default().is_some_and(|s| s.gtk_xft_dpi() > 98304) { 3 } else { 2 });
+    l.set_ellipsize(EllipsizeMode::None);
+    l.set_wrap_mode(WrapMode::Word);
+    let mut scale = 1.0;
+    for _ in 0..3 {
+        let word = l.measure(gtk::Orientation::Horizontal, -1).0;
+        if word <= room {
+            break;
+        }
+        scale = f64::max(scale * room as f64 / word as f64 * 0.98, 0.65);
+        let small = AttrList::new();
+        small.insert(AttrFloat::new_scale(scale));
+        l.set_attributes(Some(&small));
+    }
+    l.set_wrap_mode(WrapMode::WordChar);
+    l.set_ellipsize(EllipsizeMode::End);
+}
+
+/// The title of a top bar keeps to the room that the bar's buttons leave ([fit_title]).
+fn title_fits(title: &gtk::Label, bar: &adw::HeaderBar) {
+    // (The bar's own padding, and the gaps between what stands in it.)
+    fn beside(l: &gtk::Label, bar: &adw::HeaderBar) -> i32 {
+        fn walk(w: &gtk::Widget, title: &gtk::Widget) -> i32 {
+            if w == title || !w.is_visible() {
+                return 0;
+            }
+            if w.is::<gtk::Button>() || w.is::<gtk::MenuButton>() {
+                return w.measure(gtk::Orientation::Horizontal, -1).1 + 7;
+            }
+            let (mut sum, mut c) = (0, w.first_child());
+            while let Some(x) = c {
+                sum += walk(&x, title);
+                c = x.next_sibling();
+            }
+            sum
+        }
+        walk(bar.upcast_ref(), l.upcast_ref()) + 52
+    }
+    let b = bar.downgrade();
+    let again = move |l: &gtk::Label, width: i32| {
+        if let Some(b) = b.upgrade().filter(|_| width > 0) {
+            fit_title(l, width - beside(l, &b));
+        }
+    };
+    let b2 = again.clone();
+    crate::ui::fit::when_sized(title, move |l, width| again(l, width));
+    title.connect_label_notify(move |l| {
+        if l.is_mapped() {
+            b2(l, l.root().map_or(0, |r| r.width()));
+        }
+    });
 }
 
 /// A sub screen's top bar (CtrlBackBar): a 44 square back button with a thin edge, then the title in
@@ -181,13 +288,16 @@ impl BackBar {
             None => back.set_action_name(Some("navigation.pop")),
         }
         hb.pack_start(&back);
-        let tl = gtk::Label::builder().label(title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).natural_wrap_mode(gtk::NaturalWrapMode::None).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["back-title"]).build();
-        let sl = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["back-sub"]).build();
+        // A title that doesn't fit beside the buttons goes on in a second line (with large text a third) instead of being cut off.
+        let lines = if gtk::Settings::default().is_some_and(|s| s.gtk_xft_dpi() > 98304) { 3 } else { 2 };
+        let tl = gtk::Label::builder().label(title).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).natural_wrap_mode(gtk::NaturalWrapMode::None).lines(lines).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["back-title"]).build();
+        let sl = gtk::Label::builder().xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).natural_wrap_mode(gtk::NaturalWrapMode::None).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["back-sub"]).build();
         let tb = vbox(0);
         tb.set_valign(gtk::Align::Center);
         tb.append(&tl);
         tb.append(&sl);
-        hb.pack_start(&tb);
+        hb.pack_start(&super::title_slot::Slot::around(&tb));
+        title_fits(&tl, &hb);
         let me = BackBar { hb, back, title: tl, subtitle: sl };
         me.set_title(title);
         me.set_subtitle(subtitle.unwrap_or(""));
@@ -282,8 +392,8 @@ pub fn message_view(icon_name: &str, title: &str, body: Option<&str>, action: Op
     b.set_vexpand(true);
     b.set_margin_top(32);
     b.set_margin_bottom(32);
-    b.set_margin_start(32);
-    b.set_margin_end(32);
+    b.set_margin_start(16);
+    b.set_margin_end(16);
     let tile = gtk::Box::builder().css_classes(["message-tile"]).halign(gtk::Align::Center).build();
     let i = icon(icon_name, 30, &["dim-label"]);
     i.set_hexpand(true);
@@ -296,7 +406,9 @@ pub fn message_view(icon_name: &str, title: &str, body: Option<&str>, action: Op
         b.append(&gtk::Label::builder().label(body).wrap(true).justify(gtk::Justification::Center).max_width_chars(36).css_classes(["dim-label"]).build());
     }
     if let Some((l, on)) = action {
-        let btn = gtk::Button::builder().label(l).css_classes(["pill", "suggested-action"]).halign(gtk::Align::Center).build();
+        // (Large text: the words go on in a second line, or they make the page wider than the screen.)
+        let words = gtk::Label::builder().label(l).wrap(true).justify(gtk::Justification::Center).build();
+        let btn = gtk::Button::builder().child(&words).css_classes(["pill", "suggested-action"]).halign(gtk::Align::Center).build();
         btn.connect_clicked(move |_| on());
         b.append(&btn);
     }

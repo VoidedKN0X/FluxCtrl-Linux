@@ -109,13 +109,13 @@ pub fn open_items(win: &Window, items: Vec<Item>, start: usize) {
 
 /// Said in place of a picture that doesn't open (taps go through it).
 fn cant_show() -> gtk::Label {
-    let text = t("This picture can't be shown here. It couldn't be loaded, is damaged or has too many pixels. Saving it may still work.");
+    let text = t("This picture can't be shown here. It couldn't be loaded, is damaged, has too many pixels or is of a kind that isn't shown, such as JPEG XL. Saving it may still work.");
     gtk::Label::builder().label(text).wrap(true).justify(gtk::Justification::Center).halign(gtk::Align::Center).valign(gtk::Align::Center).margin_start(32).margin_end(32).can_target(false).css_classes(["cant-show"]).build()
 }
 
 fn picture(url: &str, car: glib::WeakRef<adw::Carousel>) -> gtk::Widget {
     let pic = gtk::Picture::builder().can_shrink(true).content_fit(gtk::ContentFit::Contain).build();
-    let spinner = gtk::Spinner::builder().spinning(true).halign(gtk::Align::Center).valign(gtk::Align::Center).width_request(32).height_request(32).build();
+    let spinner = adw::Spinner::builder().halign(gtk::Align::Center).valign(gtk::Align::Center).width_request(32).height_request(32).build();
     let o = gtk::Overlay::builder().hexpand(true).vexpand(true).build();
     let sc = gtk::ScrolledWindow::builder().child(&pic).hexpand(true).vexpand(true).build();
     o.set_child(Some(&sc));
@@ -188,7 +188,7 @@ fn picture(url: &str, car: glib::WeakRef<adw::Carousel>) -> gtk::Widget {
 fn media(win: &Window, item: &Item) -> gtk::Widget {
     let video = gtk::Video::builder().autoplay(true).loop_(item.gif).hexpand(true).vexpand(true).build();
     crate::ui::quiet::video(&video);
-    let spinner = gtk::Spinner::builder().spinning(true).halign(gtk::Align::Center).valign(gtk::Align::Center).width_request(32).height_request(32).build();
+    let spinner = adw::Spinner::builder().halign(gtk::Align::Center).valign(gtk::Align::Center).width_request(32).height_request(32).build();
     let o = gtk::Overlay::builder().hexpand(true).vexpand(true).build();
     o.set_child(Some(&video));
     o.add_overlay(&spinner);

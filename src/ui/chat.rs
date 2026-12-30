@@ -560,7 +560,7 @@ impl Chat {
     fn load_initial(self: Rc<Self>) {
         self.loading.set(true);
         let turn = self.next_turn();
-        let spinner = gtk::Spinner::builder().spinning(true).halign(gtk::Align::Center).margin_top(32).width_request(28).height_request(28).build();
+        let spinner = adw::Spinner::builder().halign(gtk::Align::Center).margin_top(32).width_request(28).height_request(28).build();
         self.list.append(&spinner);
         let id = self.channel_id.clone();
         let me = self.clone();
