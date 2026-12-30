@@ -91,6 +91,14 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.25" date="2026-12-30">
+      <description>
+        <p>While the phone's keyring is still being asked for your sign-in, FluxCtrl no longer shows the page to sign in for a moment.</p>
+        <p>A PIN typed while the phone asks for the keyring's password now says "Waiting for the keyring", and FluxCtrl opens by itself after the answer.</p>
+        <p>Turning the app lock off could lose a sign-in that was renewed at that very moment: FluxCtrl then had to be signed in again. It is now kept.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/FluxCtrl-Linux/releases/tag/v1.0.25</url>
+    </release>
     <release version="1.0.24" date="2026-12-30">
       <url type="details">https://github.com/VoidedKN0X/FluxCtrl-Linux/releases/tag/v1.0.24</url>
     </release>
