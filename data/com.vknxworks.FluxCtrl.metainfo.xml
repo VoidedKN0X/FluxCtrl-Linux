@@ -91,6 +91,9 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.24" date="2026-12-30">
+      <url type="details">https://github.com/VoidedKN0X/FluxCtrl-Linux/releases/tag/v1.0.24</url>
+    </release>
     <release version="1.0.23" date="2026-12-29">
       <description>
         <p>A poll, a preview or a name with a very long word or link no longer makes a chat wider than the screen, so the send button stays in reach.</p>

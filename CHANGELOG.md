@@ -4,6 +4,18 @@ What changed in each release of FluxCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.FluxCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.24 (2026-12-30)
+
+On the app lock's page a wrong PIN is now always told in sight, also with the phone on its side and the page scrolled down. During the wait after five wrong tries the page stays where you scrolled it, so "Forgot PIN?" can be reached. When "Forgot PIN?" isn't confirmed, the page says that nothing was deleted.
+
+When the server can't be reached from the start, Chats, Communities and Inbox say so and have a "Try again" button. Before, there was no button, and the Inbox stayed empty. While something loads, a turning circle shows; it was there before too, but the phone's system no longer drew it, so the page looked empty.
+
+At large text the note "Offline" beside the app's name no longer makes the page wider than the screen, long titles and descriptions go on in a second line, long words in the settings get smaller letters instead of breaking, and the sign-up page repeats its two long field names below the fields. In German your device is called "Telefon" everywhere.
+
+JPEG XL pictures are no longer opened, also not as a sender's picture in a notification: a damaged one could keep the system's picture reader busy for ever.
+
+Tested on a Fairphone 6: updating over 1.0.23 with an app PIN, unlocking by touch and with typed digits. The rest was seen in the same system on a PC, with a made-up server. Turning the phone itself and a finger on the screen were not tried.
+
 ## v1.0.23 (2026-12-30)
 
 a poll, a preview or a name with a very long word or link no longer makes a chat wider than the screen, so the send button stays in reach.
