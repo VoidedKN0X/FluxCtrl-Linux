@@ -198,6 +198,7 @@ fn notifications_group(win: &Window, col: &gtk::Box, s: &settings::Settings) {
     g.add(&push);
     if s.push {
         let server = adw::EntryRow::builder().title(t("ntfy server")).text(&s.ntfy_server).show_apply_button(true).build();
+        crate::ui::hint::fits(&server);
         server.add_prefix(&row_tile("network-server-symbolic"));
         let w = win.clone();
         server.connect_apply(move |e| {

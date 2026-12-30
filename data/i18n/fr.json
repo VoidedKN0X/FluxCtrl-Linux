@@ -519,5 +519,7 @@
 "Maybe sent": "Peut-être envoyé",
 "Message not sent": "Message non envoyé",
 "Confirm with your phone's password": "Confirmez avec le mot de passe de votre téléphone",
-"Couldn't confirm it's you. Nothing was deleted.": "Impossible de confirmer que c'est vous. Rien n'a été supprimé."
+"Couldn't confirm it's you. Nothing was deleted.": "Impossible de confirmer que c'est vous. Rien n'a été supprimé.",
+"At least 8 characters": "Au moins 8 caractères",
+"GOOGLE-FREE · TELEMETRY-FREE · ARM64": "SANS GOOGLE · SANS TÉLÉMÉTRIE · ARM64"
 }

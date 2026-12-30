@@ -17,6 +17,7 @@ use crate::ui::window::Window;
 pub fn page(win: &Window, guild_id: Option<String>, channel_id: Option<String>) -> adw::NavigationPage {
     let col = column();
     let entry = gtk::SearchEntry::builder().placeholder_text(t("Search messages")).hexpand(true).build();
+    crate::ui::hint::fits(&entry);
     col.append(&entry);
     let filters = hbox(6);
     let has: [(&str, &str); 4] = [("", t("Everything")), ("image", t("Pictures")), ("file", t("Files")), ("link", t("Links"))];

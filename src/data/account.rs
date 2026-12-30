@@ -255,6 +255,12 @@ pub fn test_gap() {
     });
 }
 
+/// As [forget], after a token that is just being written: it would be put back. (Off the main thread: the keyring may be asked meanwhile.)
+pub fn forget_in_turn(a: &Account) {
+    let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    forget(a);
+}
+
 /// Forgets the account here (token, push keys, the file).
 pub fn forget(a: &Account) {
     crate::data::keyring::delete("token", &a.key());

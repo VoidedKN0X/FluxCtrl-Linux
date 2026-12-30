@@ -185,6 +185,7 @@ pub fn forum_page(win: &Window, channel_id: &str) -> adw::NavigationPage {
 pub fn new_thread(win: &Window, channel_id: &str, message: Option<&Message>) {
     let d = adw::AlertDialog::new(Some(t("Start a thread")), None);
     let e = gtk::Entry::builder().placeholder_text(t("Thread name")).text(message.map(|m| crate::ui::markdown::plain(&m.content, None).chars().take(60).collect::<String>()).unwrap_or_default()).build();
+    crate::ui::hint::fits(&e);
     d.set_extra_child(Some(&e));
     d.add_responses(&[("cancel", t("Cancel")), ("ok", t("Start"))]);
     d.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
@@ -222,6 +223,7 @@ fn new_post(win: &Window, forum_id: &str) {
     let d = adw::AlertDialog::new(Some(t("New post")), None);
     let b = vbox(8);
     let title = gtk::Entry::builder().placeholder_text(t("Title")).build();
+    crate::ui::hint::fits(&title);
     let text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).height_request(120).css_classes(["text-area"]).top_margin(10).bottom_margin(10).left_margin(12).right_margin(12).build();
     let hint = gtk::Label::builder().label(t("Message")).css_classes(["dim-label"]).halign(gtk::Align::Start).valign(gtk::Align::Start).margin_top(10).margin_start(12).can_target(false).build();
     crate::ui::util::follows_cursor(&text);

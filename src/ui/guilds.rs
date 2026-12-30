@@ -395,6 +395,7 @@ pub fn invite_code(s: &str) -> String {
 pub fn join_dialog(win: &Window) {
     let d = adw::AlertDialog::new(Some(t("Join a community")), Some(t("Paste an invite link or code.")));
     let e = gtk::Entry::builder().placeholder_text("fluxer.gg/…").build();
+    crate::ui::hint::fits(&e);
     d.set_extra_child(Some(&e));
     d.add_responses(&[("cancel", t("Cancel")), ("ok", t("Continue"))]);
     d.set_response_appearance("ok", adw::ResponseAppearance::Suggested);

@@ -415,10 +415,19 @@ pub fn message_view(icon_name: &str, title: &str, body: Option<&str>, action: Op
     b
 }
 
+/// How wide a sheet asks to be: [most], or the window where that's narrower. (Its height is measured at this width: at 480
+/// on a phone the text took fewer lines than on the page, and the buttons stood on the edge of the screen.)
+pub fn sheet_width(parent: &impl IsA<gtk::Widget>, most: i32) -> i32 {
+    match parent.as_ref().root().map_or(0, |r| r.width()) {
+        w if w > 0 => w.min(most),
+        _ => most,
+    }
+}
+
 /// Picks one of [options] in a bottom sheet (ChoiceSheet); the current one has a check mark.
 pub fn choice_sheet<T: Clone + PartialEq + 'static>(parent: &impl IsA<gtk::Widget>, title: &str, options: Vec<(T, String)>, selected: Option<T>, on: impl Fn(T) + 'static) -> adw::Dialog {
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).margin_start(12).margin_end(12).margin_bottom(16).build();
-    let d = adw::Dialog::builder().content_width(480).title(title).build();
+    let d = adw::Dialog::builder().content_width(sheet_width(parent, 480)).title(title).build();
     let tv = adw::ToolbarView::new();
     tv.add_top_bar(&adw::HeaderBar::new());
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(560).child(&list).build();
@@ -469,7 +478,7 @@ pub fn wide_button(icon_name: &str, text: &str, accent: bool, on: impl Fn() + 's
 
 /// A bottom sheet (adw::Dialog) with a header bar and [child], [title] on top.
 pub fn sheet(parent: &impl IsA<gtk::Widget>, title: &str, child: &impl IsA<gtk::Widget>) -> adw::Dialog {
-    let d = adw::Dialog::builder().content_width(520).title(title).build();
+    let d = adw::Dialog::builder().content_width(sheet_width(parent, 520)).title(title).build();
     let tv = adw::ToolbarView::new();
     tv.add_top_bar(&adw::HeaderBar::new());
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).min_content_height(200).max_content_height(640).child(child).build();
@@ -493,4 +502,27 @@ pub fn activates(row: &adw::ActionRow, w: &impl IsA<gtk::Widget>) {
             w.activate();
         }
     });
+}
+
+/// The text of a menu's entry at large text: on two lines rather than wider than the window (such a menu loses its beginning or
+/// doesn't open at all), and a word that is too long alone in smaller letters.
+pub fn menu_text(l: &gtk::Label) {
+    use gtk::prelude::*;
+    let large = gtk::Settings::default().map_or(98304, |s| s.gtk_xft_dpi()).max(98304) as f64 / 98304.0;
+    if large < 1.1 {
+        return;
+    }
+    let room = (28.0 / large) as i32;
+    l.set_wrap(true);
+    l.set_wrap_mode(gtk::pango::WrapMode::Word);
+    l.set_natural_wrap_mode(gtk::NaturalWrapMode::None);
+    l.set_max_width_chars(room);
+    let longest = l.text().split(|c: char| c.is_whitespace() || c == '\u{ad}').map(|w| w.chars().count() as i32).max().unwrap_or(0);
+    if longest > room {
+        // (An address or a name without spaces still breaks.)
+        l.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        let small = gtk::pango::AttrList::new();
+        small.insert(gtk::pango::AttrFloat::new_scale(f64::max(room as f64 / longest as f64, 0.55)));
+        l.set_attributes(Some(&small));
+    }
 }

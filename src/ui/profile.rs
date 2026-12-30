@@ -147,6 +147,7 @@ pub fn show(win: &Window, user_id: &str, guild_id: Option<&str>) {
     }
     let note_group = group(Some(t("Note")), Some(t("Only you can see this.")));
     let note = adw::EntryRow::builder().title(t("A note about this person")).text(store::with(|s| s.notes.get(user_id).cloned().unwrap_or_default())).show_apply_button(true).build();
+    crate::ui::hint::fits(&note);
     let uid = user_id.to_string();
     let w = win.clone();
     note.connect_apply(move |e| {

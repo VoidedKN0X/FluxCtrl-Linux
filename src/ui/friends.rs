@@ -108,6 +108,7 @@ pub fn add_friend(win: &Window) {
     let d = adw::AlertDialog::new(Some(t("Add a friend")), Some(t("Type their username (with #0000 when this server uses tags).")));
     d.connect_map(|d| crate::ui::widgets::whole_buttons(d.upcast_ref()));
     let e = gtk::Entry::builder().placeholder_text(t("username")).build();
+    crate::ui::hint::fits(&e);
     d.set_extra_child(Some(&e));
     d.add_responses(&[("cancel", t("Cancel")), ("ok", t("Send request"))]);
     d.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
@@ -149,6 +150,7 @@ fn pick_people(win: &Window, title: &str, button: &str, exclude: Vec<String>, on
     col.set_margin_end(12);
     col.set_margin_bottom(12);
     let search = gtk::SearchEntry::builder().placeholder_text(t("Search")).build();
+    crate::ui::hint::fits(&search);
     col.append(&search);
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
     col.append(&list);

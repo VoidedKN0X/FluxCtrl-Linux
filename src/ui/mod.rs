@@ -47,6 +47,7 @@ pub mod threads;
 pub mod unsent;
 pub mod util;
 pub mod viewer;
+pub mod hint;
 pub mod widgets;
 pub mod window;
 pub mod you;

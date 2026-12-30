@@ -94,6 +94,7 @@ pub fn page(win: &Window) -> adw::NavigationPage {
     col.append(&hero(t("Welcome to FluxCtrl"), t("A native client for Fluxer, the free and open chat platform. Sign in on fluxer.com or on a community's own Fluxer server.")));
     let g = group(Some(t("Server")), Some(t("Fluxer runs on fluxer.com, and anyone can run their own. Type the address you open Fluxer at.")));
     let entry = adw::EntryRow::builder().title(t("Server address")).text(crate::data::settings::load_last_instance().unwrap_or_else(|| api::DEFAULT_INSTANCE.to_string())).build();
+    crate::ui::hint::fits(&entry);
     entry.set_input_purpose(gtk::InputPurpose::Url);
     g.add(&entry);
     col.append(&g);
@@ -145,8 +146,10 @@ fn sign_in_page(win: &Window, inst: Rc<Instance>) -> adw::NavigationPage {
     col.append(&hero(&f("Sign in to {name}", &[("name", &inst.name)]), &crate::ui::util::host(&inst.origin)));
     let g = group(None, None);
     let login = adw::EntryRow::builder().title(if username { t("Username") } else { t("Email") }).build();
+    crate::ui::hint::fits(&login);
     login.set_input_purpose(if username { gtk::InputPurpose::FreeForm } else { gtk::InputPurpose::Email });
     let pass = adw::PasswordEntryRow::builder().title(t("Password")).build();
+    crate::ui::hint::fits(&pass);
     g.add(&login);
     g.add(&pass);
     col.append(&g);
@@ -262,6 +265,7 @@ fn mfa_page(win: &Window, inst: Rc<Instance>, v: Value) -> adw::NavigationPage {
     col.append(&hero(t("Two-step check"), body));
     let g = group(None, if backup && totp { Some(t("No phone with the app at hand? A backup code works here too.")) } else { None });
     let code = adw::EntryRow::builder().title(t("Code")).build();
+    crate::ui::hint::fits(&code);
     code.set_input_purpose(gtk::InputPurpose::FreeForm);
     g.add(&code);
     col.append(&g);
@@ -359,11 +363,16 @@ fn register_page(win: &Window, inst: Rc<Instance>) -> adw::NavigationPage {
     col.append(&hero(t("Create an account"), &f("On {host}. You can change your names later.", &[("host", &crate::ui::util::host(&inst.origin))])));
     let g = group(None, None);
     let email = adw::EntryRow::builder().title(t("Email")).build();
+    crate::ui::hint::fits(&email);
     email.set_input_purpose(gtk::InputPurpose::Email);
     let user = adw::EntryRow::builder().title(t("Username")).build();
+    crate::ui::hint::fits(&user);
     let name = adw::EntryRow::builder().title(t("Display name")).build();
-    let pass = adw::PasswordEntryRow::builder().title(t("Password (8 or more characters)")).build();
+    crate::ui::hint::fits(&name);
+    let pass = adw::PasswordEntryRow::builder().title(t("Password")).build();
+    crate::ui::hint::fits(&pass);
     let dob = adw::EntryRow::builder().title(t("Date of birth (YYYY-MM-DD)")).build();
+    crate::ui::hint::fits(&dob);
     if !username_mode {
         g.add(&email);
     }
@@ -372,10 +381,8 @@ fn register_page(win: &Window, inst: Rc<Instance>) -> adw::NavigationPage {
     g.add(&pass);
     g.add(&dob);
     col.append(&g);
-    // (At large text the fields cut their names, and with them what is asked for.)
-    if gtk::Settings::default().is_some_and(|s| s.gtk_xft_dpi() > 98304 * 5 / 4) {
-        col.append(&label(&format!("{}\n{}", t("Password (8 or more characters)"), t("Date of birth (YYYY-MM-DD)")), &["dim-label", "caption"]));
-    }
+    pass.upcast_ref::<gtk::Widget>().update_property(&[gtk::accessible::Property::Label(t("Password (8 or more characters)"))]);
+    col.append(&label(t("At least 8 characters"), &["dim-label", "caption"]));
     let consent = gtk::CheckButton::builder().child(&gtk::Label::builder().label(t("I accept the server's terms of service and privacy policy")).wrap(true).xalign(0.0).build()).margin_top(8).build();
     col.append(&consent);
     let err = error_label();

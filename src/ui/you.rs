@@ -112,7 +112,9 @@ fn custom_status_dialog(win: &Window) {
     let col = vbox(12);
     let line = hbox(8);
     let emoji = gtk::Entry::builder().text(cur.emoji_name.as_deref().unwrap_or_default()).max_length(if cur.emoji_id.is_some() { 64 } else { 8 }).width_chars(3).max_width_chars(3).placeholder_text("🙂").tooltip_text(t("Emoji")).input_hints(gtk::InputHints::EMOJI).build();
+    crate::ui::hint::fits(&emoji);
     let text = gtk::Entry::builder().text(cur.text.as_deref().unwrap_or_default()).max_length(128).hexpand(true).placeholder_text(t("What's up?")).build();
+    crate::ui::hint::fits(&text);
     line.append(&emoji);
     line.append(&text);
     col.append(&line);
@@ -268,7 +270,7 @@ fn build(win: &Window, col: &gtk::Box) {
     let w = win.clone();
     foot.append(&wide_button("fluxctrl-heart-symbolic", t("Support FluxCtrl"), true, move || open_uri(w.widget(), SPONSOR_URL)));
     foot.append(&gtk::Label::builder().label(t("FluxCtrl is free and open source. Sponsor development on GitHub")).justify(gtk::Justification::Center).wrap(true).css_classes(["dim-label", "caption"]).build());
-    foot.append(&gtk::Label::builder().label("GOOGLE-FREE · TELEMETRY-FREE · ARM64").justify(gtk::Justification::Center).wrap(true).css_classes(["footer-badges"]).build());
+    foot.append(&gtk::Label::builder().label(t("GOOGLE-FREE · TELEMETRY-FREE · ARM64")).justify(gtk::Justification::Center).wrap(true).css_classes(["footer-badges"]).build());
     foot.append(&gtk::Label::builder().label(f("FluxCtrl {version} · VKNXWorks", &[("version", &env!("CARGO_PKG_VERSION"))])).justify(gtk::Justification::Center).wrap(true).css_classes(["mono", "dim-label"]).build());
     col.append(&foot);
 }

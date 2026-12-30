@@ -135,6 +135,7 @@ pub fn pick(win: &Window, _anchor: &gtk::Widget, guild: Option<&str>, on: impl F
     col.set_margin_end(12);
     col.set_margin_bottom(12);
     let entry = gtk::SearchEntry::builder().placeholder_text(t("Search emoji")).build();
+    crate::ui::hint::fits(&entry);
     col.append(&entry);
     // Tabs: recent, each community with custom emoji, the Unicode groups.
     let tabs = gtk::Box::new(gtk::Orientation::Horizontal, 2);

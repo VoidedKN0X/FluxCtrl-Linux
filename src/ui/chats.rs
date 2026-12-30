@@ -273,7 +273,9 @@ pub fn menu(anchor: &impl IsA<gtk::Widget>, items: Vec<(String, &'static str, bo
     for (text, icon_name, danger, action) in items {
         let content = hbox(12);
         content.append(&gtk::Image::from_icon_name(icon_name));
-        content.append(&gtk::Label::builder().label(&text).xalign(0.0).hexpand(true).build());
+        let name = gtk::Label::builder().label(&text).xalign(0.0).hexpand(true).build();
+        crate::ui::widgets::menu_text(&name);
+        content.append(&name);
         let b = gtk::Button::builder().child(&content).css_classes(["flat", "menu-entry"]).build();
         if danger {
             b.add_css_class("danger");

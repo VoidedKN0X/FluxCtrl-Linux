@@ -502,5 +502,7 @@
 "Message not sent": "Message non envoyé",
 "The PIN can't be recovered. FluxCtrl will sign you out, delete what it keeps on this phone (your sign-in, saved pictures and its settings) and turn the app lock off. Your account and chats on the server aren't touched. You'll confirm with your phone's password first.": "Le code ne peut pas être récupéré. FluxCtrl va vous déconnecter, supprimer ce qu'il conserve sur ce téléphone (votre connexion, les images enregistrées et ses paramètres) et désactiver le verrouillage. Votre compte et vos discussions sur le serveur ne sont pas touchés. Vous confirmerez d'abord avec le mot de passe de votre téléphone.",
 "Confirm with your phone's password": "Confirmez avec le mot de passe de votre téléphone",
-"Couldn't confirm it's you. Nothing was deleted.": "Impossible de confirmer que c'est vous. Rien n'a été supprimé."
+"Couldn't confirm it's you. Nothing was deleted.": "Impossible de confirmer que c'est vous. Rien n'a été supprimé.",
+"At least 8 characters": "Au moins 8 caractères",
+"GOOGLE-FREE · TELEMETRY-FREE · ARM64": "SANS GOOGLE · SANS TÉLÉMÉTRIE · ARM64"
 }

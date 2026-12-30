@@ -519,5 +519,7 @@
 "Maybe sent": "Misschien verstuurd",
 "Message not sent": "Bericht niet verstuurd",
 "Confirm with your phone's password": "Bevestig met het wachtwoord van je telefoon",
-"Couldn't confirm it's you. Nothing was deleted.": "Kon niet bevestigen dat jij het bent. Er is niets verwijderd."
+"Couldn't confirm it's you. Nothing was deleted.": "Kon niet bevestigen dat jij het bent. Er is niets verwijderd.",
+"At least 8 characters": "Minstens 8 tekens",
+"GOOGLE-FREE · TELEMETRY-FREE · ARM64": "GOOGLE-VRIJ · ZONDER TELEMETRIE · ARM64"
 }

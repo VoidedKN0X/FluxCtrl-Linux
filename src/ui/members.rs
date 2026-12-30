@@ -66,6 +66,7 @@ pub fn guild_page(win: &Window, guild_id: &str, channel_id: Option<&str>) -> adw
     let col = column();
     col.set_spacing(2);
     let search = gtk::SearchEntry::builder().placeholder_text(t("Search members")).build();
+    crate::ui::hint::fits(&search);
     let list = vbox(2);
     let outer = vbox(8);
     outer.append(&search);

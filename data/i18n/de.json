@@ -218,7 +218,7 @@
 "Not registered: {e}": "Nicht registriert: {e}",
 "Note": "Notiz",
 "Nothing": "Nichts",
-"Notification settings": "Benachrichtigungseinstellungen",
+"Notification settings": "Benachrichtigungs­einstellungen",
 "Notifications": "Benachrichtigungen",
 "Notifications while FluxCtrl is closed. Off: nothing runs and nothing notifies until you open it again": "Benachrichtigungen, während FluxCtrl geschlossen ist. Aus: nichts läuft und nichts benachrichtigt, bis du es wieder öffnest",
 "Notify me about": "Benachrichtigen bei",
@@ -519,5 +519,7 @@
 "Maybe sent": "Vielleicht gesendet",
 "Message not sent": "Nachricht nicht gesendet",
 "Confirm with your phone's password": "Bestätige mit dem Passwort deines Telefons",
-"Couldn't confirm it's you. Nothing was deleted.": "Konnte nicht bestätigen, dass du es bist. Es wurde nichts gelöscht."
+"Couldn't confirm it's you. Nothing was deleted.": "Konnte nicht bestätigen, dass du es bist. Es wurde nichts gelöscht.",
+"At least 8 characters": "Mindestens 8 Zeichen",
+"GOOGLE-FREE · TELEMETRY-FREE · ARM64": "GOOGLE-FREI · OHNE TELEMETRIE · ARM64"
 }

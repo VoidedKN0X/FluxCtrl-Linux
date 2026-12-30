@@ -212,7 +212,7 @@
 "Not registered: {e}": "Nicht registriert: {e}",
 "Note": "Notiz",
 "Nothing": "Nichts",
-"Notification settings": "Benachrichtigungseinstellungen",
+"Notification settings": "Benachrichtigungs­einstellungen",
 "Notifications": "Benachrichtigungen",
 "Notify me about": "Benachrichtigen bei",
 "NtfyCtrl holds the push topic: FluxCtrl doesn't stay running.": "NtfyCtrl hält das Push-Topic: FluxCtrl läuft nicht weiter.",
@@ -502,5 +502,7 @@
 "Message not sent": "Nachricht nicht gesendet",
 "The PIN can't be recovered. FluxCtrl will sign you out, delete what it keeps on this phone (your sign-in, saved pictures and its settings) and turn the app lock off. Your account and chats on the server aren't touched. You'll confirm with your phone's password first.": "Die PIN kann nicht wiederhergestellt werden. FluxCtrl meldet dich ab, löscht, was es auf diesem Telefon aufbewahrt (deine Anmeldung, gespeicherte Bilder und die Einstellungen), und schaltet die App-Sperre aus. Dein Konto und deine Chats auf dem Server bleiben unberührt. Du bestätigst zuerst mit dem Passwort deines Telefons.",
 "Confirm with your phone's password": "Bestätige mit dem Passwort deines Telefons",
-"Couldn't confirm it's you. Nothing was deleted.": "Konnte nicht bestätigen, dass du es bist. Es wurde nichts gelöscht."
+"Couldn't confirm it's you. Nothing was deleted.": "Konnte nicht bestätigen, dass du es bist. Es wurde nichts gelöscht.",
+"At least 8 characters": "Mindestens 8 Zeichen",
+"GOOGLE-FREE · TELEMETRY-FREE · ARM64": "GOOGLE-FREI · OHNE TELEMETRIE · ARM64"
 }

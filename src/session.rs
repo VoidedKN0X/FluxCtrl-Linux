@@ -175,7 +175,7 @@ pub fn stop(revoke: bool) {
         let acc = s.account.clone();
         crate::rt::rt().spawn(async move {
             let _ = api.post("/auth/logout", &json!({})).await;
-            account::forget(&acc);
+            let _ = tokio::task::spawn_blocking(move || account::forget_in_turn(&acc)).await;
         });
     }
     store::reset();

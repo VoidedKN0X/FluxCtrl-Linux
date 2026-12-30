@@ -502,5 +502,7 @@
 "Message not sent": "Bericht niet verstuurd",
 "The PIN can't be recovered. FluxCtrl will sign you out, delete what it keeps on this phone (your sign-in, saved pictures and its settings) and turn the app lock off. Your account and chats on the server aren't touched. You'll confirm with your phone's password first.": "De pincode kan niet hersteld worden. FluxCtrl meldt je af, wist wat het op deze telefoon bewaart (je aanmelding, bewaarde afbeeldingen en de instellingen) en zet de app-vergrendeling uit. Je account en gesprekken op de server blijven onaangeroerd. Je bevestigt eerst met het wachtwoord van je telefoon.",
 "Confirm with your phone's password": "Bevestig met het wachtwoord van je telefoon",
-"Couldn't confirm it's you. Nothing was deleted.": "Kon niet bevestigen dat jij het bent. Er is niets verwijderd."
+"Couldn't confirm it's you. Nothing was deleted.": "Kon niet bevestigen dat jij het bent. Er is niets verwijderd.",
+"At least 8 characters": "Minstens 8 tekens",
+"GOOGLE-FREE · TELEMETRY-FREE · ARM64": "GOOGLE-VRIJ · ZONDER TELEMETRIE · ARM64"
 }

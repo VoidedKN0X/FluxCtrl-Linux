@@ -1139,7 +1139,9 @@ impl Chat {
         for (text, icon_name, danger, action) in items {
             let content = hbox(12);
             content.append(&gtk::Image::from_icon_name(icon_name));
-            content.append(&gtk::Label::builder().label(&text).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build());
+            let name = gtk::Label::builder().label(&text).xalign(0.0).hexpand(true).build();
+            crate::ui::widgets::menu_text(&name);
+            content.append(&name);
             let b = gtk::Button::builder().child(&content).css_classes(["flat", "menu-entry"]).build();
             if danger {
                 b.add_css_class("danger");
@@ -1492,12 +1494,16 @@ impl Chat {
             let chip = hbox(4);
             chip.add_css_class("file-chip");
             if mime.starts_with("image/") && crate::picsize::opens(bytes, crate::picsize::OWN) {
-                if let Ok(t) = gtk::gdk::Texture::from_bytes(&glib::Bytes::from(bytes)) {
-                    let p = gtk::Picture::for_paintable(&t);
-                    p.set_size_request(36, 36);
-                    p.set_content_fit(gtk::ContentFit::Cover);
-                    chip.append(&p);
-                }
+                // (Read on a thread: a big photo held up the window.)
+                let p = gtk::Picture::builder().width_request(36).height_request(36).content_fit(gtk::ContentFit::Cover).visible(false).build();
+                chip.append(&p);
+                let bytes = bytes.clone();
+                crate::rt::spawn_local(async move {
+                    if let Some(t) = crate::rt::thread(move || gtk::gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes)).ok()).await {
+                        p.set_paintable(Some(&t));
+                        p.set_visible(true);
+                    }
+                });
             }
             chip.append(&gtk::Label::builder().label(name).max_width_chars(14).ellipsize(gtk::pango::EllipsizeMode::Middle).build());
             let eye = |on: bool| if on { "view-conceal-symbolic" } else { "view-reveal-symbolic" };
@@ -1751,7 +1757,9 @@ impl Chat {
         for (text, icon_name, retry) in [(t("Try again"), "view-refresh-symbolic", true), (t("Delete"), "user-trash-symbolic", false)] {
             let content = hbox(12);
             content.append(&gtk::Image::from_icon_name(icon_name));
-            content.append(&gtk::Label::builder().label(text).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build());
+            let name = gtk::Label::builder().label(text).xalign(0.0).hexpand(true).build();
+            crate::ui::widgets::menu_text(&name);
+            content.append(&name);
             let b = gtk::Button::builder().child(&content).css_classes(["flat", "menu-entry"]).build();
             if !retry {
                 b.add_css_class("danger");
