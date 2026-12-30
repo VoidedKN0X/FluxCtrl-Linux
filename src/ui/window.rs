@@ -235,8 +235,8 @@ impl Window {
         let signed_in = crate::session::current().is_some();
         let main = if signed_in {
             crate::ui::home::page(self)
-        } else if lock::enabled() && lock::is_locked() && crate::data::account::load().is_some() {
-            // Signed in, but the token can only be read after unlocking: nothing to show yet.
+        } else if (lock::enabled() && lock::is_locked() && crate::data::account::load().is_some()) || (crate::asking() && !crate::data::account::silent()) {
+            // Signed in, but the token can only be read after unlocking, or the keyring is still being asked: nothing to show yet.
             adw::NavigationPage::builder().title("FluxCtrl").child(&gtk::Box::new(gtk::Orientation::Vertical, 0)).build()
         } else if crate::data::account::silent() {
             crate::ui::login::waiting()

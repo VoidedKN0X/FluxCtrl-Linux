@@ -62,7 +62,7 @@ fn thread_row(win: &Window, c: &Channel, first: Option<&Message>) -> gtk::Widget
         col.append(&w);
     }
     if let Some(m) = first {
-        col.append(&gtk::Label::builder().label(crate::notify::summary(m)).xalign(0.0).wrap(true).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["chat-preview"]).build());
+        col.append(&gtk::Label::builder().label(crate::notify::summary(m)).xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(3).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["chat-preview"]).build());
     }
     let mut meta = vec![];
     if let Some(n) = c.message_count {

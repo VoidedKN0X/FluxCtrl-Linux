@@ -135,13 +135,19 @@ pub fn window_closed() {
     }
 }
 
+thread_local!(static ASKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+
+/// The keyring is being asked for the sign-in: nobody knows yet whether you're signed in.
+pub(crate) fn asking() -> bool {
+    ASKING.with(|a| a.get())
+}
+
 /// Starts the session from the saved account (the token comes from the keyring).
 pub(crate) fn ensure_session(background: bool) {
     if session::current().is_some() {
         return;
     }
     let Some(acc) = data::account::load() else { return };
-    thread_local!(static ASKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
     if ASKING.with(|a| a.replace(true)) {
         return;
     }
@@ -174,6 +180,9 @@ pub(crate) fn ensure_session(background: bool) {
         ASKING.with(|a| a.set(false));
         // (Signed out meanwhile, or another account.)
         if session::current().is_some() || data::account::load().map(|a| a.key()) != Some(acc.key()) {
+            if let Some(w) = Window::current().filter(|_| session::current().is_none()) {
+                w.show_main();
+            }
             return;
         }
         let waiting = token.is_none() && data::account::waiting();

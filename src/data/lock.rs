@@ -345,6 +345,11 @@ async fn turn_off(at: Option<u32>) -> bool {
     if !clear_mark().await {
         return false;
     }
+    // Test hook: CTRL_TEST_SLOW_OFF=4 makes it take that many seconds.
+    #[cfg(feature = "testhooks")]
+    if let Some(s) = std::env::var("CTRL_TEST_SLOW_OFF").ok().and_then(|v| v.parse().ok()) {
+        tokio::time::sleep(std::time::Duration::from_secs(s)).await;
+    }
     // (The keyring can take long to answer.)
     if at.is_some_and(|at| locks() != at) {
         sync_mark().await;
@@ -396,7 +401,10 @@ async fn check_pin(pin: String, still: impl Fn() -> bool + Send) -> PinResult {
     if lockout_remaining() > 0 {
         return PinResult::LockedOut;
     }
-    let file = match kr("vault", guard::Secret::Get).await {
+    // (Without [KEYRING_WAIT]: every step has its own limit in guard.rs, and the question about the keyring's
+    // password stays up for two minutes, so there is time to type it.)
+    guard::ask_again();
+    let file = match guard::keyring(crate::app_id(), "vault", guard::Secret::Get).await {
         Ok(Some(b)) => serde_json::from_slice::<VaultFile>(&b).ok(),
         Ok(None) => None,
         Err(()) => return PinResult::NoKeyring,

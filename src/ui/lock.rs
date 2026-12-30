@@ -18,6 +18,8 @@ use crate::ui::window::Window;
 struct Pad {
     root: gtk::Box,
     message: gtk::Label,
+    /// A PIN is being checked and the keyring takes its time: the message says so, whatever the fingerprint reader reports.
+    waits: Cell<bool>,
     room: gtk::Stack,
     dots: gtk::Label,
     pin: RefCell<String>,
@@ -45,6 +47,9 @@ impl Pad {
         }
     }
     fn set_message(&self, text: &str, error: bool) {
+        if self.waits.get() {
+            return;
+        }
         self.message.set_label(text);
         if error {
             self.message.add_css_class("error");
@@ -115,7 +120,7 @@ fn pad(title: &str, on_submit: Rc<dyn Fn(String)>, fingerprint: Option<Rc<dyn Fn
     let ok = gtk::Button::builder().label(t("OK")).css_classes(["pin-key", "suggested-action"]).build();
     let finger = gtk::Button::builder().icon_name("auth-fingerprint-symbolic").css_classes(["pin-key"]).tooltip_text(t("Use fingerprint")).build();
     finger.set_widget_name(if fingerprint.is_some() { "on" } else { "" });
-    let p = Rc::new(Pad { root, message, room, dots, pin: RefCell::new(String::new()), ok: ok.clone(), finger: finger.clone(), keys: RefCell::new(vec![]), bottom: vbox(0) });
+    let p = Rc::new(Pad { root, message, waits: Cell::new(false), room, dots, pin: RefCell::new(String::new()), ok: ok.clone(), finger: finger.clone(), keys: RefCell::new(vec![]), bottom: vbox(0) });
     for (i, d) in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"].iter().enumerate() {
         let (r, c) = ((i / 3) as i32, (i % 3) as i32);
         if d.is_empty() {
@@ -397,7 +402,19 @@ pub fn lock_screen(win: &Window) {
             p.set_message(t("Checking…"), false);
             let (p2, done) = (p.clone(), done.clone());
             rt::spawn_local(async move {
-                match rt::run(lock::unlock_with_pin(pin)).await {
+                let mut check = Box::pin(rt::run(lock::unlock_with_pin(pin)));
+                let r = match glib::future_with_timeout(std::time::Duration::from_secs(3), &mut check).await {
+                    Ok(r) => r,
+                    // Its password question may be up for two minutes: the page says what it waits for.
+                    Err(_) => {
+                        p2.set_message(t("Waiting for the keyring"), false);
+                        p2.waits.set(true);
+                        let r = check.await;
+                        p2.waits.set(false);
+                        r
+                    }
+                };
+                match r {
                     PinResult::Ok => done(),
                     r => {
                         p2.clear();
@@ -751,7 +768,7 @@ pub fn enable(win: &Window) {
         }
         // Unless the keyring may hold it sealed after all: then the lock stays, with this PIN. So it does when
         // FluxCtrl was locked in between: the next unlock seals the sign-in.
-        !(rt::thread(crate::data::account::without_lock).await && rt::run(lock::disable_since(at)).await)
+        !rt::thread(move || crate::data::account::turn_off_lock(|| crate::data::account::without_lock() && rt::rt().block_on(lock::disable_since(at)))).await
     })));
 }
 
@@ -762,10 +779,9 @@ pub fn change(win: &Window) {
 pub fn disable(win: &Window) {
     flow_page(win, t("Turn off app lock"), t("Enter your app PIN to turn the lock off.").into(), true, true, Rc::new(|_pin, at| Box::pin(async move {
         // The sign-in goes back to plain keyring storage while the lock's key is still there.
-        if !rt::thread(|| crate::data::account::rewrap(true)).await {
-            return false;
-        }
-        rt::run(lock::disable_since(at)).await
+        #[cfg(feature = "testhooks")]
+        crate::data::account::test_gap();
+        rt::thread(move || crate::data::account::turn_off_lock(|| rt::rt().block_on(lock::disable_since(at)))).await
     })));
 }
 

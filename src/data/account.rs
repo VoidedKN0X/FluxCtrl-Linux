@@ -2,6 +2,9 @@
 //! The signed-in account: the instance (as discovered) and who you are, in
 //! ~/.config/fluxctrl/account.json; the session token only in the keyring.
 
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use serde::{Deserialize, Serialize};
 
 use crate::api::Instance;
@@ -47,6 +50,33 @@ fn b64() -> base64::engine::GeneralPurpose {
     base64::engine::general_purpose::STANDARD
 }
 
+/// The app lock is being turned off: nothing may be sealed with it any more, as its key goes in a moment.
+static LEAVING: AtomicBool = AtomicBool::new(false);
+
+/// [LEAVING] for as long as this lives.
+struct Leaving;
+
+impl Leaving {
+    fn new() -> Leaving {
+        LEAVING.store(true, Ordering::SeqCst);
+        Leaving
+    }
+}
+
+impl Drop for Leaving {
+    fn drop(&mut self) {
+        LEAVING.store(false, Ordering::SeqCst);
+    }
+}
+
+/// One at a time: whoever writes the token.
+static WRITING: Mutex<()> = Mutex::new(());
+
+/// Whether a token written now is sealed. Asked with [WRITING] held, or it can be out of date when it's written.
+fn seal_now() -> bool {
+    !LEAVING.load(Ordering::SeqCst) && crate::data::lock::enabled()
+}
+
 fn sealed(token: &str) -> Option<String> {
     use base64::Engine;
     crate::data::lock::seal(token.as_bytes()).map(|s| format!("{SEALED}{}", b64().encode(s)))
@@ -63,28 +93,44 @@ fn replace_checked(a: &Account, text: &str, old: &str) -> bool {
     false
 }
 
+/// Seals the token that is in the keyring without the lock, when it should be sealed.
+fn seal_plain(a: &Account) {
+    let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    if !seal_now() {
+        return;
+    }
+    // (Looked at again: it may have been written meanwhile.)
+    let Some(now) = crate::data::keyring::get("token", &a.key()).ok().flatten().filter(|t| !t.trim().is_empty() && !t.starts_with(SEALED)) else { return };
+    if let Some(text) = sealed(&now) {
+        replace_checked(a, &text, &now);
+    }
+}
+
 /// The session token (blocking: the keyring). With the app lock on, the token in the keyring is
 /// encrypted with the lock's key, so there is none until FluxCtrl has been unlocked ([waiting]).
 /// Err: the keyring didn't answer, so whether you're signed in isn't known.
 pub fn token(a: &Account) -> Result<Option<String>, ()> {
+    let (token, plain) = read(a)?;
+    // Saved before tokens were sealed (or before the lock was on): seal it now.
+    if plain && crate::data::lock::enabled() {
+        seal_plain(a);
+    }
+    Ok(token)
+}
+
+/// The token, and whether the keyring has it without the lock.
+fn read(a: &Account) -> Result<(Option<String>, bool), ()> {
     use base64::Engine;
-    use std::sync::atomic::Ordering;
     let stored = crate::data::keyring::get("token", &a.key())?.filter(|t| !t.trim().is_empty());
     let Some(stored) = stored else {
         WAITING.store(false, Ordering::SeqCst);
-        return Ok(None);
+        return Ok((None, false));
     };
     let Some(body) = stored.strip_prefix(SEALED) else {
         WAITING.store(false, Ordering::SeqCst);
-        // Saved before tokens were sealed (or before the lock was on): seal it now.
-        if crate::data::lock::enabled() {
-            if let Some(text) = sealed(&stored) {
-                replace_checked(a, &text, &stored);
-            }
-        }
-        return Ok(Some(stored));
+        return Ok((Some(stored), true));
     };
-    Ok(match b64().decode(body).ok().map(|d| crate::data::lock::open(&d)) {
+    let token = match b64().decode(body).ok().map(|d| crate::data::lock::open(&d)) {
         Some(None) => {
             WAITING.store(true, Ordering::SeqCst);
             None
@@ -97,7 +143,8 @@ pub fn token(a: &Account) -> Result<Option<String>, ()> {
             WAITING.store(false, Ordering::SeqCst);
             None
         }
-    })
+    };
+    Ok((token, false))
 }
 
 /// There is an account, but its token is gone from the keyring or damaged: the sign-in page says so.
@@ -142,7 +189,8 @@ pub fn waiting() -> bool {
 }
 
 pub fn store_token(a: &Account, token: &str) -> bool {
-    let text = if crate::data::lock::enabled() {
+    let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    let text = if seal_now() {
         match sealed(token) {
             Some(t) => t,
             None => return false,
@@ -157,20 +205,28 @@ pub fn store_token(a: &Account, token: &str) -> bool {
 /// was turned on), or plain when `plain` (call just BEFORE the lock goes off, while its key is
 /// still there). False when that failed; the token is then as it was. Blocking.
 pub fn rewrap(plain: bool) -> bool {
+    let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
     let Some(a) = load() else { return true };
     let Ok(old) = crate::data::keyring::get("token", &a.key()) else { return false };
     let Some(old) = old.filter(|t| !t.trim().is_empty()) else { return true };
     if old.starts_with(SEALED) != plain {
         return true;
     }
-    let Ok(Some(tok)) = token(&a) else { return false };
-    // Reading it may already have sealed it (a token from before the lock sealed tokens).
-    let Some(old) = crate::data::keyring::get("token", &a.key()).ok().flatten().filter(|t| !t.trim().is_empty()) else { return false };
-    if old.starts_with(SEALED) != plain {
-        return true;
-    }
+    let Ok((Some(tok), _)) = read(&a) else { return false };
     let text = if plain { Some(tok) } else { sealed(&tok) };
     text.is_some_and(|t| replace_checked(&a, &t, &old))
+}
+
+/// Turns the app lock off with `off` (true: it is off), after storing the token without it. Whoever writes the token
+/// meanwhile, on any thread, does it without the lock too. Still on: it is sealed again, as before. Blocking.
+pub fn turn_off_lock(off: impl FnOnce() -> bool) -> bool {
+    let leaving = Leaving::new();
+    let off = rewrap(true) && off();
+    drop(leaving);
+    if !off {
+        rewrap(false);
+    }
+    off
 }
 
 /// The keyring has the token (or none) in a form that needs no app lock. False too when it doesn't
@@ -182,6 +238,21 @@ pub fn without_lock() -> bool {
 
 fn plain_in_keyring(a: &Account) -> bool {
     matches!(crate::data::keyring::get("token", &a.key()), Ok(t) if !t.as_deref().unwrap_or_default().starts_with(SEALED))
+}
+
+/// Test hook: CTRL_TEST_GAP=30 goes on reading the token, as the start does while the keyring is silent, for that many seconds from the PIN on that turns the lock off, and says
+/// each time whether it is sealed.
+#[cfg(feature = "testhooks")]
+pub fn test_gap() {
+    let Some(n) = std::env::var("CTRL_TEST_GAP").ok().and_then(|v| v.parse::<u32>().ok()) else { return };
+    std::thread::spawn(move || {
+        for i in 0..n * 2 {
+            let Some(a) = load() else { return };
+            let sealed = crate::data::keyring::get("token", &a.key()).map(|t| t.unwrap_or_default().starts_with(SEALED));
+            println!("TEST gap {i}: lock on {}, open {}, token sealed {sealed:?}, read {}", crate::data::lock::enabled(), crate::data::lock::is_open(), matches!(token(&a), Ok(Some(_))));
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    });
 }
 
 /// Forgets the account here (token, push keys, the file).
