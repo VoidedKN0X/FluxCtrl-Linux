@@ -50,7 +50,7 @@ roles, online, offline, more as you scroll, search), role colours, the owner's c
 quotes, headings, small text, lists, spoilers, masked links), mentions of people, roles and channels
 (tap to open), @everyone/@here, custom emoji (big when alone), timestamps (`<t:…>`), replies with the
 original above (tap to jump there), forwarded messages, pictures (tap for full screen with pinch and
-double-tap zoom, swipe to the next one; loaded always, not on mobile data, or only when tapped), videos and audio in GTK's player, files to save, link previews and rich embeds with
+double-tap zoom, swipe to the next one; loaded always, not on mobile data, or only when tapped; JPEG XL pictures can't be shown), videos and audio in GTK's player, files to save, link previews and rich embeds with
 their colour (their pictures load only through your instance's media proxy, never from the linked site), stickers, polls with voting, reactions (tap to add or remove, emoji picker with your
 communities' custom emoji, recent ones first), the thread started from a message, system messages
 (joins, pins, calls, renames), day separators and a "NEW" line at the first unread message, and older

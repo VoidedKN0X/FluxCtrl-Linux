@@ -6,7 +6,7 @@ This file follows the release list in the app's AppStream metadata (`data/com.vk
 
 ## v1.0.26 (2026-12-30)
 
-with very large text a menu could be wider than the screen, so that part of its lines was missing. Long lines now wrap.
+**Fixed:** with very large text a menu could be wider than the screen, so that part of its lines was missing. Long lines now wrap.
 
 **Fixed:** a big photo you attach no longer holds up the page while its small picture is made.
 
@@ -18,7 +18,7 @@ Checked on a PC with the phone's system and made-up data: the pages in German an
 
 ## v1.0.25 (2026-12-30)
 
-while the phone's keyring is still being asked for your sign-in, FluxCtrl no longer shows the page to sign in for a moment.
+**Fixed:** while the phone's keyring is still being asked for your sign-in, FluxCtrl no longer shows the page to sign in for a moment.
 
 **Fixed:** a PIN typed while the phone asks for the keyring's password now says "Waiting for the keyring", and FluxCtrl opens by itself after the answer.
 
@@ -28,7 +28,7 @@ Checked on a PC with the phone's system and made-up data: the keyring's password
 
 ## v1.0.24 (2026-12-30)
 
-On the app lock's page a wrong PIN is now always told in sight, also with the phone on its side and the page scrolled down. During the wait after five wrong tries the page stays where you scrolled it, so "Forgot PIN?" can be reached. When "Forgot PIN?" isn't confirmed, the page says that nothing was deleted.
+**Better:** On the app lock's page a wrong PIN is now always told in sight, also with the phone on its side and the page scrolled down. During the wait after five wrong tries the page stays where you scrolled it, so "Forgot PIN?" can be reached. When "Forgot PIN?" isn't confirmed, the page says that nothing was deleted.
 
 When the server can't be reached from the start, Chats, Communities and Inbox say so and have a "Try again" button. Before, there was no button, and the Inbox stayed empty. While something loads, a turning circle shows; it was there before too, but the phone's system no longer drew it, so the page looked empty.
 
@@ -40,7 +40,7 @@ Tested on a Fairphone 6: updating over 1.0.23 with an app PIN, unlocking by touc
 
 ## v1.0.23 (2026-12-30)
 
-a poll, a preview or a name with a very long word or link no longer makes a chat wider than the screen, so the send button stays in reach.
+**Fixed:** a poll, a preview or a name with a very long word or link no longer makes a chat wider than the screen, so the send button stays in reach.
 
 **Changed:** "Forgot PIN?" on the lock screen asks for your phone's password before it signs you out and deletes anything. A wrong password, or closing the question, deletes nothing.
 
@@ -74,7 +74,7 @@ The app lock could go off again behind its own page when the phone locked right 
 
 ## v1.0.16 (2026-12-26)
 
-Tapping a notification for the chat that is already open no longer takes you to the list of chats; "Reply" puts the cursor in that chat, and what you had typed stays. What you were writing stays when you leave a chat, for each channel apart. A message or an edit that couldn't be sent comes back with its files and the message it answers. Drafts are kept in memory only, so they go when you close FluxCtrl. Links, notifications and other apps only open a page, or put text ready for you to send; nothing is sent or changed without a tap in FluxCtrl. Turning on "Unlock with fingerprint" asks for your PIN first. When the app locks, or you leave the PIN page, while the lock is being turned off, the lock stays on. A setting that can't be saved is said, and a "Colour from wallpaper" that couldn't be saved no longer leaves the new colours. Checked on a Fairphone 6 with a made-up account on a stand-in server on the phone itself; not tried with Fluxer's own server, with a real finger, or with real calls.
+**Fixed:** Tapping a notification for the chat that is already open no longer takes you to the list of chats; "Reply" puts the cursor in that chat, and what you had typed stays. What you were writing stays when you leave a chat, for each channel apart. A message or an edit that couldn't be sent comes back with its files and the message it answers. Drafts are kept in memory only, so they go when you close FluxCtrl. Links, notifications and other apps only open a page, or put text ready for you to send; nothing is sent or changed without a tap in FluxCtrl. Turning on "Unlock with fingerprint" asks for your PIN first. When the app locks, or you leave the PIN page, while the lock is being turned off, the lock stays on. A setting that can't be saved is said, and a "Colour from wallpaper" that couldn't be saved no longer leaves the new colours. Checked on a Fairphone 6 with a made-up account on a stand-in server on the phone itself; not tried with Fluxer's own server, with a real finger, or with real calls.
 
 ## v1.0.15 (2026-12-25)
 
@@ -82,7 +82,7 @@ New: short vibrations on tabs, switches and PIN keys, and a firmer one for a wro
 
 ## v1.0.14 (2026-12-25)
 
-incoming calls didn't ring: the phone's service for ringtones and vibration refused the request, so there was only the notification. Now it's asked the right way, and the ringing ends when the caller hangs up and after a minute at most.
+**Fixed:** incoming calls didn't ring: the phone's service for ringtones and vibration refused the request, so there was only the notification. Now it's asked the right way, and the ringing ends when the caller hangs up and after a minute at most.
 **Fixed:** when the same person hung up and called again within a minute, the second call stopped ringing too early. When somebody else calls while it rings, the first notification goes away.
 **Fixed:** a damaged account, settings or app lock file is no longer treated as empty. It's kept next to the new one, and FluxCtrl tells you once. When it isn't clear whether the app lock is on, FluxCtrl waits for the phone's keyring instead of opening.
 **Fixed:** a change that the server sends on to another address is no longer counted as done; FluxCtrl says so.
@@ -91,7 +91,7 @@ Seen on a Fairphone 6 with a stand-in for the ringing service: ringing, the call
 
 ## v1.0.13 (2026-12-25)
 
-the app lock now covers everything of FluxCtrl, open dialogs included. After unlocking, the open chat and a half-typed message are still there.
+**Fixed:** the app lock now covers everything of FluxCtrl, open dialogs included. After unlocking, the open chat and a half-typed message are still there.
 Fixed: Settings now shows the rows of the app lock right after you turn it on or off, and the switch stays right when you cancel choosing a PIN.
 Fixed: opening a menu no longer counts as leaving the app, so it doesn't lock FluxCtrl.
 Fixed: the empty message field is as high as one line again.
@@ -113,7 +113,7 @@ Fixed: the wait after wrong PINs goes on while the app is closed, and doesn't st
 
 ## v1.0.10 (2026-12-24)
 
-the wait in slow-mode channels counts down; mark files as a spoiler; suggestions for @everyone and @here; tags on forum posts; compact messages; load pictures always, not on mobile data or only when tapped; a custom status can end by itself; a question before age-restricted channels; who's in the call above the chat; swipe through pictures and open them in the browser; mute for 3 hours; activity and join date on profiles.
+**New:** the wait in slow-mode channels counts down; mark files as a spoiler; suggestions for @everyone and @here; tags on forum posts; compact messages; load pictures always, not on mobile data or only when tapped; a custom status can end by itself; a question before age-restricted channels; who's in the call above the chat; swipe through pictures and open them in the browser; mute for 3 hours; activity and join date on profiles.
 
 ## v1.0.9 (2026-12-23)
 
