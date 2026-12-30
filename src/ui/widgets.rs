@@ -526,3 +526,14 @@ pub fn menu_text(l: &gtk::Label) {
         l.set_attributes(Some(&small));
     }
 }
+
+/// The name of a field for a screen reader, where the field shows it as a hint only.
+pub fn said_as(e: &impl IsA<gtk::Editable>, name: &str) {
+    let e: &gtk::Editable = e.as_ref();
+    // (An entry has the focus itself; in an entry row it is the text in it, named by a label that may be empty.)
+    e.update_property(&[gtk::accessible::Property::Label(name)]);
+    if let Some(typed) = e.delegate().and_downcast::<gtk::Text>() {
+        typed.reset_relation(gtk::AccessibleRelation::LabelledBy);
+        typed.update_property(&[gtk::accessible::Property::Label(name)]);
+    }
+}

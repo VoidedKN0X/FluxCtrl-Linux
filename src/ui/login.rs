@@ -381,7 +381,7 @@ fn register_page(win: &Window, inst: Rc<Instance>) -> adw::NavigationPage {
     g.add(&pass);
     g.add(&dob);
     col.append(&g);
-    pass.upcast_ref::<gtk::Widget>().update_property(&[gtk::accessible::Property::Label(t("Password (8 or more characters)"))]);
+    crate::ui::widgets::said_as(&pass, t("Password (8 or more characters)"));
     col.append(&label(t("At least 8 characters"), &["dim-label", "caption"]));
     let consent = gtk::CheckButton::builder().child(&gtk::Label::builder().label(t("I accept the server's terms of service and privacy policy")).wrap(true).xalign(0.0).build()).margin_top(8).build();
     col.append(&consent);
