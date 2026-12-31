@@ -213,6 +213,8 @@ pub fn on_dispatch(t_: &str, d: &Value) {
 fn start_helper(grant: Value) {
     let Some(path) = helper() else { return };
     let mut cmd = std::process::Command::new(path);
+    // (A call never jumps: its pictures may use the video chip.)
+    cmd.env_remove("GST_PLUGIN_FEATURE_RANK");
     cmd.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped());
     if crate::test_mode() {
         cmd.env("FLUXCTRL_TEST", "1");

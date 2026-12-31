@@ -191,7 +191,7 @@ headerbar.ctrl-backbar .square-button image { -gtk-icon-size: 20px; }
 .file-name { font-weight: 600; }
 .media { border-radius: 14px; }
 .load-cover { background: var(--ctrl-raised); color: var(--ctrl-muted); border-radius: 14px; font-weight: 600; }
-.media-tag { margin: 8px; }
+.chip.media-tag { margin: 8px; color: white; background: alpha(black, 0.55); }
 .in-call { margin: 6px 20px; font-size: 9pt; color: var(--accent-color); }
 .spoiler-cover { background: alpha(#000000, 0.85); color: #FFFFFF; border-radius: 14px; font-weight: 600; }
 .embed { background: var(--card-bg-color); border-radius: 12px; padding: 10px 12px; border-left: 4px solid var(--ctrl-highest); }
