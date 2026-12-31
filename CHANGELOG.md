@@ -4,6 +4,14 @@ What changed in each release of FluxCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.FluxCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.30 (2026-12-31)
+
+**A custom status keeps its end.** When you opened a custom status that ends by itself and saved it again, for example to correct a word, it stayed for ever: the end was reset to "Don't clear" without a word. Now the time it ends, for example "18:41", is the first choice and stays chosen until you pick another one. If you changed a status in an earlier version and it should have ended, look at it once.
+
+**An emptied note is really no note.** When you clear your note about somebody, FluxCtrl now tells the server that there is none, instead of sending an empty one.
+
+Seen on a PC with the phone's system and a made-up server: a status with an end changed and saved, then set to "Don't clear" and to "Today", and a note emptied, each time with what the server got. Every page in German and French on a screen of 360 points; at rest at most 10 ms of processor time in 30 seconds; 400 starts, half of them on one processor core and half of them with the app lock on. On a Fairphone 6: the update from 1.0.29 with a PIN, a wrong and the right PIN, five starts, and a status with an end changed and opened again. Not tried: a real Fluxer account with this version.
+
 ## v1.0.29 (2026-12-31)
 
 **Fixed:** **Screen readers no longer end the app.** When a page with a link in a message or a profile was closed while a screen reader was on, FluxCtrl could end by itself a moment later: GTK entered such a link twice, and the second entry pointed nowhere once the page was gone. It's entered once now. Nothing changes when no screen reader is used.
