@@ -4,6 +4,10 @@ What changed in each release of FluxCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.FluxCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.28 (2026-12-31)
+
+**Fixed:** **GIFs no longer stop the app.** On the Fairphone 6 a GIF of some sizes, for example 640 x 352, made the whole app stand still as soon as it started over: the phone's video chip gets stuck there. FluxCtrl now plays GIFs with the processor. That takes more of the processor than with the chip while one plays (for a 1280 x 720 film about one core instead of a quarter), and calls still use the chip. The word "GIF" on a picture is white on dark now and can be read on every picture. A page that was open while the phone was on its side fits the screen again afterwards in large text. After a window to save a file, the app could now and then close by itself; that is fixed. Tested on a Fairphone 6 with a made-up server: GIFs of 640 x 352 and 1280 x 720 playing round after round, a jump in one, and the update from 1.0.27 with a PIN. On a PC with the phone's system: 400 starts with and without a PIN, settings saved to a file and restored, the pages at 360 pixels wide in German and French. Not tried: a call and a real server.
+
 ## v1.0.27 (2026-12-30)
 
 **Fixed: "Forgot PIN?" asks the keyring first.** When the phone's keyring stayed shut, what FluxCtrl keeps on the phone could already be erased although the app lock stayed on. Now nothing is erased until the keyring is open.
