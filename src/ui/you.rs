@@ -104,6 +104,29 @@ fn my_custom_status() -> crate::api::types::CustomStatus {
     store::with(|s| serde_json::from_value(s.user_settings["custom_status"].clone()).unwrap_or_default())
 }
 
+/// When an own status goes away by itself.
+#[derive(Clone, Copy, PartialEq)]
+enum Ends {
+    /// As it was set before.
+    Kept,
+    Never,
+    Minutes(i64),
+    Midnight,
+}
+
+/// The end in seconds since 1970, chosen at `now`; `before`: the one it had.
+fn status_end(ends: Ends, now: i64, before: Option<i64>, zone: &gtk::glib::TimeZone) -> Option<i64> {
+    match ends {
+        Ends::Kept => before,
+        Ends::Never => None,
+        Ends::Minutes(m) => Some(now + m * 60),
+        Ends::Midnight => {
+            let d = gtk::glib::DateTime::from_unix_utc(now).and_then(|d| d.to_timezone(zone)?.add_days(1));
+            d.and_then(|d| gtk::glib::DateTime::new(zone, d.year(), d.month(), d.day_of_month(), 0, 0, 0.0)).ok().map(|d| d.to_unix())
+        }
+    }
+}
+
 /// An emoji, a short line and when it goes away by itself.
 fn custom_status_dialog(win: &Window) {
     let cur = my_custom_status();
@@ -118,14 +141,16 @@ fn custom_status_dialog(win: &Window) {
     line.append(&emoji);
     line.append(&text);
     col.append(&line);
-    // When it ends: seconds from now, or None.
-    let to_midnight = gtk::glib::DateTime::now_local().map(|n| 86400 - (n.hour() * 3600 + n.minute() * 60 + n.second()) as i64).unwrap_or(86400);
-    let ends: [(&str, Option<i64>); 5] = [(t("Don't clear"), None), (t("30 minutes"), Some(1800)), (t("1 hour"), Some(3600)), (t("4 hours"), Some(14400)), (t("Today"), Some(to_midnight))];
-    let chosen = std::rc::Rc::new(std::cell::Cell::new(None::<i64>));
+    // One that ends keeps its end until another one is chosen.
+    let before = cur.expires_at.as_deref().and_then(crate::ui::util::parse_iso).filter(|e| *e > crate::data::now());
+    let kept = before.map(|e| (crate::ui::util::until(e), Ends::Kept));
+    let others = [(t("Don't clear"), Ends::Never), (t("30 minutes"), Ends::Minutes(30)), (t("1 hour"), Ends::Minutes(60)), (t("4 hours"), Ends::Minutes(240)), (t("Today"), Ends::Midnight)];
+    let ends: Vec<(String, Ends)> = kept.into_iter().chain(others.map(|(n, e)| (n.to_string(), e))).collect();
+    let chosen = std::rc::Rc::new(std::cell::Cell::new(ends[0].1));
     let chips = adw::WrapBox::builder().child_spacing(6).line_spacing(6).build();
     let mut first: Option<gtk::ToggleButton> = None;
-    for (name, secs) in ends {
-        let b = gtk::ToggleButton::builder().label(name).css_classes(["chip-toggle"]).build();
+    for (name, end) in ends {
+        let b = gtk::ToggleButton::builder().label(&name).css_classes(["chip-toggle"]).build();
         match &first {
             Some(g) => b.set_group(Some(g)),
             None => {
@@ -136,7 +161,7 @@ fn custom_status_dialog(win: &Window) {
         let c = chosen.clone();
         b.connect_toggled(move |b| {
             if b.is_active() {
-                c.set(secs);
+                c.set(end);
             }
         });
         chips.append(&b);
@@ -165,7 +190,8 @@ fn custom_status_dialog(win: &Window) {
         let custom = if r == "clear" || (tx.is_empty() && em.is_empty()) {
             serde_json::Value::Null
         } else {
-            let ends = chosen.get().and_then(|s| gtk::glib::DateTime::now_utc().ok()?.add_seconds(s as f64).ok()).and_then(|d| d.format("%Y-%m-%dT%H:%M:%SZ").ok()).map(|s| s.to_string());
+            let at = status_end(chosen.get(), crate::data::now(), before, &gtk::glib::TimeZone::local());
+            let ends = at.and_then(|s| gtk::glib::DateTime::from_unix_utc(s).ok()?.format("%Y-%m-%dT%H:%M:%SZ").ok()).map(|s| s.to_string());
             // (A custom emoji set elsewhere stays when you leave it.)
             let id = cur.emoji_id.clone().filter(|_| cur.emoji_name.as_deref() == Some(em.as_str()));
             json!({"text": (!tx.is_empty()).then_some(tx), "emoji_name": (!em.is_empty()).then_some(em), "emoji_id": id, "expires_at": ends})
@@ -284,4 +310,23 @@ pub fn page(win: &Window) -> adw::NavigationPage {
     tv.add_top_bar(&BackBar::with_icon("", None, "window-close-symbolic", t("Close"), None).hb);
     tv.set_content(Some(&scrolled(&col)));
     adw::NavigationPage::builder().title(t("You")).child(&tv).build()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn when_a_status_goes_away() {
+        let zone = gtk::glib::TimeZone::from_identifier(Some("+01:00")).unwrap();
+        // 28 March 2026, 20:15.
+        let now = 1_774_725_300;
+        assert_eq!(status_end(Ends::Never, now, Some(5), &zone), None);
+        assert_eq!(status_end(Ends::Kept, now, Some(5), &zone), Some(5));
+        assert_eq!(status_end(Ends::Minutes(30), now, Some(5), &zone), Some(now + 1800));
+        assert_eq!(status_end(Ends::Midnight, now, None, &zone), Some(now + 3 * 3600 + 45 * 60));
+        // At midnight itself: the whole day.
+        let night = now + 3 * 3600 + 45 * 60;
+        assert_eq!(status_end(Ends::Midnight, night, None, &zone), Some(night + 86400));
+    }
 }

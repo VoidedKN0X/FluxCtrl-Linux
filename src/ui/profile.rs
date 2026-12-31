@@ -154,7 +154,7 @@ pub fn show(win: &Window, user_id: &str, guild_id: Option<&str>) {
         let (text, uid, w) = (e.text().to_string(), uid.clone(), w.clone());
         crate::rt::spawn_local(async move {
             let path = format!("/users/@me/notes/{uid}");
-            if let Err(e) = session::call(move |a| async move { a.put(&path, Some(json!({"note": text}))).await }).await {
+            if let Err(e) = session::call(move |a| async move { a.put(&path, Some(json!({"note": (!text.is_empty()).then_some(text)}))).await }).await {
                 w.toast(&e.text());
             }
         });

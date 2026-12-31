@@ -77,6 +77,11 @@ pub fn short(ts: i64) -> String {
     if today { hm(&d) } else { format!("{} {}", d.day_of_month(), month(d.month() as u32)) }
 }
 
+/// When something ends: today "18:41", else "14 Dec 18:41".
+pub fn until(ts: i64) -> String {
+    if same_day(ts, crate::data::now()) { clock(ts) } else { format!("{} {}", short(ts), clock(ts)) }
+}
+
 /// <t:unix:style> in a message: t, T, d, D, f, F or R.
 pub fn timestamp_style(ts: i64, style: &str) -> String {
     let Ok(d) = glib::DateTime::from_unix_local(ts) else { return String::new() };
