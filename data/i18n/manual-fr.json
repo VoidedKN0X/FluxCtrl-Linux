@@ -1,7 +1,9 @@
 {
 "Nobody found": "Aucun membre trouvé",
+"Remove this friend?": "Retirer cet ami ?",
 "The address has to start with https://": "L'adresse doit commencer par https://",
 "This picture can't be shown here. It couldn't be loaded, is damaged, has too many pixels or is of a kind that isn't shown, such as JPEG XL. Saving it may still work.": "Impossible d'afficher cette image ici. Elle n'a pas pu être chargée, est endommagée, a trop de pixels ou est d'un type qui n'est pas affiché, comme JPEG XL. L'enregistrer peut quand même fonctionner.",
+"To be friends again, one of you has to send a new friend request.": "Pour redevenir amis, l'un de vous devra envoyer une nouvelle demande d'ami.",
 "Your edit is kept: choose Edit on that message again.": "Votre modification est conservée : choisissez à nouveau Modifier sur ce message.",
 "(edited)": "(modifié)",
 "24-hour clock": "Format 24 heures",

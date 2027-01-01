@@ -189,7 +189,7 @@ pub fn new_thread(win: &Window, channel_id: &str, message: Option<&Message>) {
     d.set_extra_child(Some(&e));
     d.add_responses(&[("cancel", t("Cancel")), ("ok", t("Start"))]);
     d.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
-    let (w, cid, mid) = (win.clone(), channel_id.to_string(), message.map(|m| m.id.clone()));
+    let (w, cid, mid, field) = (win.clone(), channel_id.to_string(), message.map(|m| m.id.clone()), e.clone());
     d.connect_response(None, move |_, r| {
         let name = e.text().trim().to_string();
         if r != "ok" || name.is_empty() {
@@ -213,6 +213,7 @@ pub fn new_thread(win: &Window, channel_id: &str, message: Option<&Message>) {
         });
     });
     d.present(Some(win.widget()));
+    field.grab_focus();
 }
 
 pub fn start_from(win: &Window, m: &Message) {
@@ -224,6 +225,7 @@ fn new_post(win: &Window, forum_id: &str) {
     let b = vbox(8);
     let title = gtk::Entry::builder().placeholder_text(t("Title")).build();
     crate::ui::hint::fits(&title);
+    let field = title.clone();
     let text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).height_request(120).css_classes(["text-area"]).top_margin(10).bottom_margin(10).left_margin(12).right_margin(12).build();
     let hint = gtk::Label::builder().label(t("Message")).css_classes(["dim-label"]).halign(gtk::Align::Start).valign(gtk::Align::Start).margin_top(10).margin_start(12).can_target(false).build();
     crate::ui::util::follows_cursor(&text);
@@ -306,4 +308,5 @@ fn new_post(win: &Window, forum_id: &str) {
         });
     });
     d.present(Some(win.widget()));
+    field.grab_focus();
 }

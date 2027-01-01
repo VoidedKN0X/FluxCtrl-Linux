@@ -136,7 +136,13 @@ pub fn show(win: &Window, user_id: &str, guild_id: Option<&str>) {
                     _ => (t("Add friend"), "fluxctrl-friends-symbolic", "POST", t("Friend request sent")),
                 };
                 let (w, uid) = (w.clone(), uid.clone());
-                let b = wide_button(icon_name, label_txt, false, move || relationship_action(&w, &uid, method, None, done));
+                let b = wide_button(icon_name, label_txt, false, move || {
+                    if rel != Some(1) {
+                        return relationship_action(&w, &uid, method, None, done);
+                    }
+                    let (w2, uid) = (w.clone(), uid.clone());
+                    confirm(w.widget(), t("Remove this friend?"), t("To be friends again, one of you has to send a new friend request."), t("Remove friend"), true, move || relationship_action(&w2, &uid, method, None, done));
+                });
                 b.set_hexpand(true);
                 other.append(&b);
             }

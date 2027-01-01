@@ -109,7 +109,8 @@ pub fn timestamp_style(ts: i64, style: &str) -> String {
 /// "3.8 MB", "120 KB"
 pub fn size(bytes: u64) -> String {
     if bytes >= 1024 * 1024 {
-        format!("{:.1} MB", bytes as f64 / 1048576.0)
+        let s = format!("{:.1} MB", bytes as f64 / 1048576.0);
+        if crate::i18n::lang() == "en" { s } else { s.replace('.', ",") }
     } else {
         format!("{} KB", (bytes / 1024).max(1))
     }
