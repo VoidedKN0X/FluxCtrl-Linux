@@ -4,6 +4,14 @@ What changed in each release of FluxCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.FluxCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.32 (2027-01-01)
+
+**Joining a community.** The cursor is in the field for the link when the window opens, and Enter goes on.
+
+**Long messages with large text.** With the text twice as large, or in a narrow window, a long message at the bottom keeps its first and last line. In German, French and Dutch, long words in messages are split where they should be.
+
+Seen on a PC with the phone's system: the window for joining, with a made-up server; the longest messages in German and French on a screen of 360 points, in normal and double text; 7 pages in German and French on that screen, also with larger text; 400 starts, half of them on one processor core and half of them with the app lock on. On a Fairphone 6: the update from the version before with a PIN, a wrong and the right PIN, and five locked starts. Not seen on the phone itself: joining a community.
+
 ## v1.0.31 (2027-01-01)
 
 **"Remove friend" asks first.** One tap used to end the friendship at once. Now FluxCtrl asks whether you mean it.
