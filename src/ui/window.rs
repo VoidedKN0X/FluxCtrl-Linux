@@ -152,15 +152,8 @@ impl Window {
     }
     /// `page`: on the page, whatever is open over it.
     fn say(&self, t: &str, page: bool) {
-        // A long text wraps (a toast wider than the phone would stick out of the window).
         let toast = adw::Toast::new("");
-        // Fewer characters a line when the text is large, or the message is measured wider than the screen,
-        // too low for its lines, and the first and last line are cut off.
-        let chars = (30.0 * 98304.0 / gtk::Settings::default().map_or(98304, |s| s.gtk_xft_dpi()).max(98304) as f64) as i32;
-        // (But as many as its longest word has, up to 19: a word stays whole where there is room.)
-        let chars = t.split_whitespace().map(|w| w.chars().count() as i32).max().unwrap_or(0).min(19).max(chars);
-        let label = gtk::Label::builder().label(t).wrap(t.chars().count() > chars as usize).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(chars).justify(gtk::Justification::Center).build();
-        toast.set_custom_title(Some(&label));
+        toast.set_custom_title(Some(&message_label(t, self.0.win.width(), 30)));
         toast.set_timeout(4);
         self.lift_toasts();
         // The same message again: once, or they wait for each other for as long as there are.
@@ -357,4 +350,20 @@ pub fn tell_unreadable(win: &impl IsA<gtk::Widget>) {
         (crate::data::settings::file(), crate::i18n::t("Settings: some are back to what they were at the start. Check them.")),
         (crate::data::lock::lost_file(), crate::i18n::t("App lock: what it saved was damaged, so the lock is off now. Set a PIN again, and sign in again where the app asks for it.")),
     ]);
+}
+
+/// A message's words: a long text wraps instead of being cut off at the edge. No more characters a line than there is
+/// room for beside the close button, in a narrow window or with large text, or the message is measured too low for its
+/// lines and the first and last line are cut off. `width`: the window's, `most`: characters a line at most.
+fn message_label(text: &str, width: i32, most: i32) -> gtk::Label {
+    let label = gtk::Label::builder().label(text).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).build();
+    let m = label.pango_context().metrics(None, None);
+    let letter = m.approximate_char_width().max(m.approximate_digit_width()).max(1) as f64 / gtk::pango::SCALE as f64;
+    let fit = |beside: i32| ((if width == 0 { 360 } else { width } - beside) as f64 / letter) as i32;
+    let chars = fit(136).clamp(8, most);
+    // (But as many as its longest word has, up to 19: a word stays whole where there is room.)
+    let chars = text.split_whitespace().map(|w| w.chars().count() as i32).max().unwrap_or(0).min(19).min(fit(96)).max(chars);
+    label.set_wrap(text.chars().count() as i32 > chars);
+    label.set_max_width_chars(chars);
+    label
 }
