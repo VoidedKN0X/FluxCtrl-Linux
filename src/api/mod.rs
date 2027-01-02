@@ -157,7 +157,7 @@ fn http_client() -> reqwest::Client {
     C.get_or_init(|| {
         #[allow(deprecated)]
         let _ = rustls::crypto::CryptoProvider::install_default(rustls::crypto::ring::default_provider());
-        reqwest::Client::builder().user_agent(USER_AGENT).connect_timeout(Duration::from_secs(15)).timeout(Duration::from_secs(120)).build().expect("http client")
+        reqwest::Client::builder().referer(false).user_agent(USER_AGENT).connect_timeout(Duration::from_secs(15)).timeout(Duration::from_secs(120)).build().expect("http client")
     })
     .clone()
 }
@@ -179,7 +179,7 @@ fn changes_client() -> reqwest::Client {
                 None => a.follow(),
             }
         });
-        reqwest::Client::builder().user_agent(USER_AGENT).connect_timeout(Duration::from_secs(15)).timeout(Duration::from_secs(120)).redirect(policy).build().expect("http client")
+        reqwest::Client::builder().referer(false).user_agent(USER_AGENT).connect_timeout(Duration::from_secs(15)).timeout(Duration::from_secs(120)).redirect(policy).build().expect("http client")
     })
     .clone()
 }

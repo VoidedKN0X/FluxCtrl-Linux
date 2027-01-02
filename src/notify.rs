@@ -385,7 +385,7 @@ fn listen(st: &settings::Settings) {
     ntfyctrl::unregister();
     let (tx, rx) = async_channel::unbounded::<String>();
     let handle = crate::rt::rt().spawn(async move {
-        let http = reqwest::Client::builder().user_agent(crate::api::USER_AGENT).build().unwrap_or_default();
+        let http = reqwest::Client::builder().referer(false).user_agent(crate::api::USER_AGENT).build().unwrap_or_default();
         let mut backoff = 2u64;
         let mut since = "10s".to_string();
         loop {
