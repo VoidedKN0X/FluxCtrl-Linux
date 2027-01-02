@@ -4,6 +4,12 @@ What changed in each release of FluxCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.FluxCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.33 (2027-01-02)
+
+**Improved:** With the phone on its side and the keyboard open, a long title takes one line instead of two, and the field you type in stays in sight in a few more cases.
+
+**Under the hood:** the libraries for the connection to the keyring are up to date. When a server sends FluxCtrl on to another address, that address is no longer told where it came from.
+
 ## v1.0.32 (2027-01-01)
 
 **Joining a community.** The cursor is in the field for the link when the window opens, and Enter goes on.

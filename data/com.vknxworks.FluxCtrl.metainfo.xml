@@ -91,6 +91,12 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.33" date="2027-01-02">
+      <description>
+        <p>With the phone on its side and the keyboard open, a long title takes one line instead of two, and the field you type in stays in sight in a few more cases.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/FluxCtrl-Linux/releases/tag/v1.0.33</url>
+    </release>
     <release version="1.0.32" date="2027-01-01">
       <url type="details">https://github.com/VoidedKN0X/FluxCtrl-Linux/releases/tag/v1.0.32</url>
     </release>
